@@ -17,19 +17,21 @@ describe('Archive page transcription through Nimi',()=>{
   it('uploads one image per page, preserves progress and joins the transcriptions',async()=>{
     h=await createHarness(); const replies=['Seite eins','Seite zwei'];
     h.llm.reply(()=>replies.shift()!);
-    const engine=new VisionOcrEngine({prompt:'Transcribe the original page',timeoutSeconds:30},h.ctx.nimi);
+    const engine=new VisionOcrEngine({ ...h.ctx.cfg.ocr.vision, prompt: 'Transcribe the original page', maxSide: 512, temperature: 0.4 }, h.ctx.nimi);
     const progress:number[][]=[];
     const result=await engine.run(makeScanPdf(2),{dpi:150,maxPages:0},(page,total)=>progress.push([page,total]));
     expect(progress).toEqual([[1,2],[2,2]]);
     expect(result.text).toBe('Seite eins\n\nSeite zwei');
     expect(result.pages.map(page=>page.layout.lines)).toEqual([[],[]]);
+    expect(result.pages.map(({ width, height }) => Math.max(width, height))).toEqual([512, 512]);
     expect(h.llm.chatRequests()).toHaveLength(2);
+    expect(h.llm.chatRequests()[0].body).toMatchObject({ temperature: 0.4 });
   });
 
   it('checks the numbers recognized on the printed test page',async()=>{
     h=await createHarness();
     h.llm.reply('Rechnung Nr. 4711 vom 12.03.2026, Gesamtbetrag: 1.234,56 EUR');
-    expect(await testVision(h.ctx.cfg.ocr.vision,h.ctx.nimi)).toMatchObject({ok:true});
+    expect(await testVision(h.ctx.cfg.ocr.vision, h.ctx.nimi, 150)).toMatchObject({ok:true});
   });
   it('reads scans with the model, never lays a text layer and keeps a better text', async () => {
     h = await createHarness({archive:'builtin',config:{ocr:{searchablePdf:true,engine:'vision'}}});

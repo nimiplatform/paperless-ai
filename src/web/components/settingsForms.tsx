@@ -1021,6 +1021,8 @@ export function OcrSection({
   available,
 }: SectionProps & { available: boolean; cudaAvailable: boolean }) {
   const o = draft.ocr;
+  const visionTest = useTest();
+  const sampleText = visionTest.result?.details?.text;
   const mode = OCR_MODE_OPTIONS.find((m) => m.value === o.mode) ?? OCR_MODE_OPTIONS[0];
   // The model really used (PP-OCRv6 falls back to v5 for languages it cannot read).
   const builtin = draft.archive.mode === 'builtin';
@@ -1042,7 +1044,44 @@ export function OcrSection({
           <Field label={t('Engine')}><Select {...bind(draft,set,locked,'ocr.engine')}>
             <option value="paddle">{t('Nimi document OCR · word positions')}</option><option value="vision">{t('Nimi vision model · transcription')}</option>
           </Select></Field>
-          {o.engine === 'vision' && <Field label={t('Instruction')}><Input {...bind(draft,set,locked,'ocr.vision.prompt')}/></Field>}
+          {o.engine === 'vision' && (
+            <>
+              <FormGrid>
+                <Field label={t('Instruction')} locked={locked['ocr.vision.prompt']}>
+                  <Input {...bind(draft, set, locked, 'ocr.vision.prompt')} />
+                </Field>
+                <Field label={t('Temperature')} locked={locked['ocr.vision.temperature']} hint={t('0 reads most exactly.')}>
+                  <NumberInput min={0} max={2} step={0.1} {...bindNumber(draft, set, locked, 'ocr.vision.temperature')} />
+                </Field>
+                <Field
+                  label={t('Max. page size (px)')}
+                  locked={locked['ocr.vision.maxSide']}
+                  hint={t('Longest side of a page image. Smaller needs less GPU memory.')}
+                >
+                  <NumberInput min={512} max={7000} {...bindNumber(draft, set, locked, 'ocr.vision.maxSide')} />
+                </Field>
+              </FormGrid>
+              <div>
+                <Button
+                  size="sm"
+                  disabled={visionTest.busy}
+                  onClick={() => visionTest.run(async () => {
+                    const result = await post<ConnectionTestResult & { text?: string }>('/api/settings/test-ocr-vision', {
+                      vision: o.vision,
+                      quality: o.quality,
+                    });
+                    return { ...result, details: { text: result.text } };
+                  })}
+                >
+                  {t('Test with a sample page')}
+                </Button>
+                <TestResult result={visionTest.result} />
+                {typeof sampleText === 'string' && sampleText && (
+                  <pre className="mt-3 max-h-64 overflow-auto rounded-lg bg-surface-2 p-3 text-xs">{sampleText}</pre>
+                )}
+              </div>
+            </>
+          )}
           <Field label={t('When should OCR run?')} locked={locked['ocr.mode']} hint={mode.hint}>
             <Select {...bind(draft, set, locked, 'ocr.mode')}>
               {OCR_MODE_OPTIONS.map((m) => (

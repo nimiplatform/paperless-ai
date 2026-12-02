@@ -11,8 +11,6 @@ export type VisionSettings = AppConfig['ocr']['vision'];
 export const DEFAULT_VISION_PROMPT =
   'Transcribe all text on this page exactly as it is written, in reading order. Keep the original language, numbers, dates and line breaks. Do not translate, correct, summarise or explain anything. Output only the text.';
 
-/** Longest side of a page image: enough for print, small enough for the image limits of the models. */
-const MAX_SIDE = 2200;
 /** Most text a page may produce (tokens). */
 const MAX_TOKENS = 8192;
 
@@ -56,6 +54,7 @@ export async function readPageImage(
     {
       type: 'text-generate',
       maxTokens: MAX_TOKENS,
+      temperature: v.temperature,
       messages: [
         {
           role: 'user',
@@ -90,7 +89,7 @@ export class VisionOcrEngine implements OcrEngine {
     const started = Date.now();
     const pages: OcrPageSummary[] = [];
     let total = 0;
-    for await (const page of renderPages(bytes, { ...render, maxSide: MAX_SIDE })) {
+    for await (const page of renderPages(bytes, { ...render, maxSide: this.settings.maxSide })) {
       signal?.throwIfAborted();
       total = page.total;
       const count = render.maxPages > 0 ? Math.min(total, render.maxPages) : total;
@@ -136,23 +135,22 @@ const TEST_LINES = [
   'Müller & Söhne GmbH',
 ];
 
-/** Send a small printed test page to the model and show what it reads. */
+/** Read a printed A4 sample at the same resolution as archive documents. */
 export async function testVision(
   v: VisionSettings,
   session: ArchiveSession,
+  dpi: number,
   signal?: AbortSignal,
 ): Promise<{ ok: boolean; message: string; text?: string; ms?: number }> {
   const { PDFDocument, StandardFonts } = await import('pdf-lib');
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
-  const page = doc.addPage([420, 200]);
-  TEST_LINES.forEach((line, i) => page.drawText(line, { x: 30, y: 160 - i * 34, size: i === 0 ? 18 : 15, font }));
+  const page = doc.addPage([595, 842]);
+  TEST_LINES.forEach((line, i) => page.drawText(line, { x: 60, y: 770 - i * 24, size: i === 0 ? 16 : 12, font }));
   const started = Date.now();
   try {
-    let text = '';
-    for await (const p of renderPages(await doc.save(), { dpi: 200, maxPages: 1, maxSide: MAX_SIDE })) {
-      text = await readPageImage(v, await toPng(p.image), session, signal);
-    }
+    const engine = new VisionOcrEngine(v, session);
+    const { text } = await engine.run(await doc.save(), { dpi, maxPages: 1 }, undefined, signal);
     const ms = Date.now() - started;
     const ok = text.includes('4711') && /1\.234,56/.test(text);
     return {

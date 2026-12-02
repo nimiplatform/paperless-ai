@@ -407,6 +407,10 @@ export const configSchema = z.object({
           prompt: z.string().max(4000).default(''),
           /** Longest a page may take. */
           timeoutSeconds: z.coerce.number().int().min(10).max(1800).default(180),
+          /** 0 reads most exactly; some models want a higher value. */
+          temperature: z.coerce.number().min(0).max(2).default(0),
+          /** Longest side of a page image (px); smaller needs less GPU memory. */
+          maxSide: z.coerce.number().int().min(512).max(7000).default(2200),
         })
         .prefault({}),
       language: z.enum(OCR_LANGUAGES).default('latin'),

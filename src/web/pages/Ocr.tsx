@@ -265,6 +265,7 @@ export default function OcrPage() {
   useEffect(() => setSelected(new Set()), [filter, q, page, pageSize]);
 
   const s = status.data;
+  const engine = s?.engine === 'vision' ? t('Nimi vision transcription') : t('Nimi document OCR');
   // Fast refresh while anything runs – the status and every listed document are checked, so a
   // moment between two jobs never looks like "idle".
   const working = Boolean((s && (s.queue > 0 || s.active || s.analysis.running)) || items.some((i) => i.job));
@@ -296,10 +297,12 @@ export default function OcrPage() {
         title: t('Read {n} document(s) with OCR?', { n: count }),
         message: writeBack
           ? t(
-              'Nimi reads the documents and replaces their text (can be reverted). Afterwards they run through the AI analysis again (title, tags, correspondent, …).',
+              'The documents are read with {engine} and their text is replaced (can be reverted). Afterwards they run through the AI analysis again (title, tags, correspondent, …).',
+              { engine },
             )
           : t(
-              'Nimi reads the documents. Afterwards they run through the AI analysis again (title, tags, correspondent, …).',
+              'The documents are read with {engine}. Afterwards they run through the AI analysis again (title, tags, correspondent, …).',
+              { engine },
             ),
         confirmLabel: t('Start OCR'),
       });
@@ -348,7 +351,8 @@ export default function OcrPage() {
       <PageHeader
         title="OCR"
         description={t(
-          'Find documents with missing or unreadable text. Read them again with Nimi and review their titles and tags.',
+          'Find documents with missing or unreadable text. Read them again with {engine} and review their titles and tags.',
+          { engine },
         )}
         actions={
           <>

@@ -15,23 +15,15 @@ The OCR text replaces the text in Paperless only when its text-quality score is 
 - **GPU memory:** on the GPU the OCR models are unloaded after each document (*Unload the OCR models: Automatic*), so a local model (Ollama, llama.cpp …) on the same GPU gets all of the memory back. Without such a model choose *After 10 idle minutes*.
 - **Models** are stored in `data/models/paddleocr` and downloaded once, pinned to a fixed version; behind a proxy or offline set `HF_ENDPOINT` to a Hugging Face mirror. ONNX Runtime telemetry is switched off.
 
-## Vision models (Ollama, OpenAI-compatible)
+## Vision models in Nimi
 
-Instead of PaddleOCR, a vision language model on another server can read the documents: *Settings → OCR → Engine → Vision model*. That helps when Paperless-AI runs on a small machine and a stronger one serves models, and with scans PaddleOCR reads poorly (old fonts, bad copies).
+Choose **Settings → OCR → Engine → Nimi vision model · transcription**, then choose an image-capable text generation model in **Model settings**. Use this mode to extract text from difficult scans. Choose **Nimi document OCR · word positions** when you need a searchable PDF.
 
-- **Provider:** *Ollama* (address like `http://ollama:11434`) or an *OpenAI-compatible API* (address with `/v1`, e.g. vLLM, LM Studio, llama.cpp, OpenRouter or OpenAI; with an API key if the server needs one).
-- **Model:** one that reads images, e.g. `glm-ocr`, `qwen2.5vl`, `minicpm-v`. Models made for OCR often want their own short instruction (*Instruction*, e.g. `Text Recognition:` for glm-ocr); empty means "transcribe the page exactly, nothing else".
-- *Test with a sample page* sends a small printed page and shows what the model read.
-- Every page is sent as an image (PNG, longest side 2200 px), one after the other, with temperature 0. Markdown fences and a leading "Here is the text:" are removed from the answer.
-- **The same quality check** decides as with PaddleOCR: the text of the model replaces the existing one only when it scores better. Models tend to produce clean-looking text with invented or "corrected" numbers; a good text that is there stays.
-- **Text only:** a model gives no positions of the lines, so there is no [searchable PDF](#searchable-pdf) from it. The [OCR API server](#ocr-api-server) always reads with PaddleOCR.
-- With a cloud service, the page images of your documents leave your network.
+- **Test with a sample page** sends a printed A4 page using the current quality and size settings, then displays what the model read.
+- Set **Instruction**, **Temperature**, and **Max. page size (px)** to fit your document. The default temperature is 0 and the default longest side is 2,200 px. Each page is submitted separately. Nimi Runtime manages model context and inference.
+- The archive keeps existing text when the transcription scores lower. A cloud model receives page images. Choose a local model to keep images on your PC.
 
-| Variable | Meaning |
-| --- | --- |
-| `OCR_ENGINE` (`paddle`, `vision`) | what reads the documents (default `paddle`) |
-| `OCR_VISION_PROVIDER` (`ollama`, `openai`), `OCR_VISION_URL`, `OCR_VISION_MODEL`, `OCR_VISION_API_KEY` | the vision model |
-| `OCR_VISION_PROMPT`, `OCR_VISION_TIMEOUT` | own instruction, seconds per page (default `180`) |
+The corresponding environment settings are `OCR_ENGINE=vision`, `OCR_VISION_PROMPT`, `OCR_VISION_TIMEOUT`, `OCR_VISION_TEMPERATURE`, and `OCR_VISION_MAX_SIDE`.
 
 ## OCR API server
 

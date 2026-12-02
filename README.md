@@ -17,7 +17,11 @@ In the Nimi edition, select text, embedding and OCR routes in **Model settings**
 
 This fork starts from [Clusterzx's Paperless-AI 4.8.2](https://github.com/clusterzx/paperless-ai/commit/71256cb1e19151b34855c8f8db896ee802714c39). Use `pnpm dev` with a signed-in Nimi Home in developer mode. If a development registration already owns your archive, list the current selectors with `pnpm dev -- --list-registrations` and reopen it with `pnpm dev -- --resume <selector>`. The built-in archive and an external Paperless-ngx instance can be tested in separate registrations. Each registration reuses its own SQLite databases, original documents, archive account and loopback browser origin. The Paperless-ngx token is stored in the local archive configuration.
 
-### Verified desktop development configuration
+### Desktop development baseline
+
+Clusterzx v4.8.4 (`7442c9184b`) is merged into the Nimi branch. The current workspace lock selects App Tools 0.16.0-rc.36, SDK 0.24.0-rc.19, Kit and its Windows native package 0.24.0-rc.31, and Nimi Coding 0.7.1. Install from the frozen lock for desktop development.
+
+### Prior desktop acceptance with the Paperless-specific package build
 
 On Windows x64, `4.8.3-nimi.1` was tested with Node 24.22.3, pnpm 10.34.7, Vite 8.3.8, Electron 45.4.1, App Tools 0.16.0-rc.36 and Nimi Coding 0.7.1. The frozen development lock uses complete package archives in `.nimi/local/packages`. The SDK is 0.24.0-rc.18.paperless.b2fe93573. Kit and its Windows native package are 0.24.0-rc.31.paperless.b2fe93573. The source Home supplies its matching supervised development carrier. The Runtime includes the directed OCR result, CPU profile verification and protected document Job projection from Nimi commits `b2fe93573`, `066cb208e` and `d6a7301c7`.
 

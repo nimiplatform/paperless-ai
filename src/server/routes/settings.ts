@@ -15,6 +15,7 @@ import { watchFolderProblemFor } from '../archive/folder.js';
 import { LocalBackend } from '../archive/backend.js';
 import { clearExternalApiCache, fetchExternalData } from '../processing/externalApi.js';
 import { testVision } from '../ocr/vision.js';
+import { OCR_QUALITY, OCR_QUALITY_PRESETS } from '../../shared/ocr.js';
 import { logger } from '../logger.js';
 import { describeError } from '../util/http.js';
 import { storedPaperlessToken, testAiConnection, testPaperlessConnection, withoutMaskedSecrets } from './connectionTests.js';
@@ -199,13 +200,17 @@ export const settingsRoutes =
       {
         config: { auth: 'session' },
         schema: {
-          description: 'Read a small printed test page with the vision model of these OCR settings.',
-          body: z.object({ vision: z.record(z.string(), z.unknown()) }),
+          description: 'Read a printed A4 test page at the configured OCR resolution.',
+          body: z.object({ vision: z.record(z.string(), z.unknown()), quality: z.enum(OCR_QUALITY).optional() }),
         },
       },
       async (req) => {
-        const vision = configSchema.shape.ocr.parse({ ...ctx.cfg.ocr, vision: req.body.vision }).vision;
-        return testVision(vision, ctx.nimi);
+        const ocr = configSchema.shape.ocr.parse({
+          ...ctx.cfg.ocr,
+          quality: req.body.quality ?? ctx.cfg.ocr.quality,
+          vision: { ...ctx.cfg.ocr.vision, ...req.body.vision },
+        });
+        return testVision(ocr.vision, ctx.nimi, OCR_QUALITY_PRESETS[ocr.quality].dpi);
       },
     );
 

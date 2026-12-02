@@ -81,12 +81,12 @@
     "zod": "^4.6.7",
     "zxing-wasm": "^3.1.8",
     "i18next": "^26.7.2",
-    "@nimiplatform/sdk": "^0.24.0-rc.18",
+    "@nimiplatform/sdk": "^0.24.0-rc.19",
     "@nimiplatform/kit": "^0.24.0-rc.31"
   },
   "optionalDependencies": {
     "@hyzyla/pdfium": "^3.0.0",
-    "sharp": "^0.35.5"
+    "sharp": "0.35.5"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
