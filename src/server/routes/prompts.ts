@@ -38,8 +38,8 @@ export const promptRoutes =
     const repo = ctx.repos.prompts;
 
     const isActive = (prompt: string) => !ctx.cfg.processing.usePromptTags && prompt.trim() === ctx.cfg.processing.systemPrompt.trim();
-    const withRating = (r: z.output<typeof rating>) => {
-      const current = ctx.aiInfo();
+    const withRating = async (r: z.output<typeof rating>) => {
+      const current = await ctx.aiInfo();
       return { ...r, provider: r.provider ?? current.provider, model: r.model ?? current.model };
     };
 
@@ -58,7 +58,7 @@ export const promptRoutes =
       return (id: number) => ({ documents: documents.get(id) ?? 0, rules: rules.get(id) ?? [] });
     };
 
-    const library = (): PromptLibrary => {
+    const library = async (): Promise<PromptLibrary> => {
       const ratings = new Map<number, PromptRatingRow[]>();
       for (const r of repo.ratings()) ratings.set(r.prompt_id, [...(ratings.get(r.prompt_id) ?? []), r]);
       const usageOf = usage();
@@ -68,7 +68,7 @@ export const promptRoutes =
       return {
         prompts,
         useCases: [...used, ...USE_CASE_SUGGESTIONS.filter((s) => !used.some((u) => u.toLowerCase() === s.toLowerCase()))],
-        current: ctx.aiInfo(),
+        current: await ctx.aiInfo(),
         currentMissing: !ctx.cfg.processing.usePromptTags && current !== '' && !repo.findByText(current),
         locked: Boolean(ctx.config.lockedPaths['processing.systemPrompt']),
       };
@@ -112,7 +112,7 @@ export const promptRoutes =
         const wizard = b.wizard ? promptWizardSchema.parse(b.wizard) : b.current && p.promptWizard.used ? p.promptWizard : null;
         const existing = repo.findByText(text);
         const promptId = existing?.id ?? repo.create({ name: b.name, useCase: b.useCase, prompt: text, wizard: wizard ? { ...wizard, used: true } : null });
-        if (b.rating) repo.addRating(promptId, withRating(b.rating));
+        if (b.rating) repo.addRating(promptId, await withRating(b.rating));
         if (!existing) log.info(`Prompt "${b.name}" added to the library`);
         return reply.code(existing ? 200 : 201).send({ prompt: one(promptId), created: !existing });
       },
@@ -139,7 +139,7 @@ export const promptRoutes =
       { schema: { description: 'Rate how well the prompt worked (1–10); the model defaults to the one in use.', params: z.object({ id }), body: rating } },
       async (req, reply) => {
         if (!repo.get(req.params.id)) throw notFound('Prompt not found');
-        repo.addRating(req.params.id, withRating(req.body));
+        repo.addRating(req.params.id, await withRating(req.body));
         return reply.code(201).send(one(req.params.id));
       },
     );
@@ -208,7 +208,7 @@ export const promptRoutes =
           repo.addRating(promptId, { provider: '', model: '', score: s.rating, note: s.comment.trim(), documents: [], createdAt: at });
         }
         if (imported) log.info(`Imported ${imported} prompt(s) saved in the browser`);
-        return { imported, library: library() };
+        return { imported, library: await library() };
       },
     );
   };

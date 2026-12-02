@@ -30,7 +30,7 @@ describe('authentication', () => {
     expect(viaHeader.json()).toMatchObject({
       version: VERSION,
       paperless: { connected: true, documents: 1 },
-      ai: { provider: 'custom', model: 'test-model' },
+      ai: { provider: 'nimi', model: 'Fixture text' },
     });
     const viaBearer = await h.inject({
       method: 'GET',

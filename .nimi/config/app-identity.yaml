@@ -1,0 +1,8 @@
+app_id: io.github.nimiplatform.paperless-ai
+display_name: Paperless-AI
+version: 4.8.3-nimi.1
+npm_package_name: paperless-ai
+cargo_package_name: paperless-ai-shell
+native_bundle_identifier: ai.nimi.apps.io.github.nimiplatform.paperless-ai
+package_author: Clusterzx
+identity_role: scaffold-generated-authoring-input

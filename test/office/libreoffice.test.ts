@@ -31,12 +31,13 @@ describe.skipIf(!process.env.PAI_OFFICE_TEST)('LibreOffice (WebAssembly)', () =>
         await service.install();
         expect(service.status()).toMatchObject({ state: 'ready', loaded: false });
 
-        const pdf = await service.toPdf(makeDocx(['Mietvertrag für die Wohnung', 'Musterstraße 1, 12345 Musterstadt']), 'docx');
+        const pdf = await service.toPdf(makeDocx(['Mietvertrag für die Wohnung', 'Musterstraße 1, 12345 Musterstadt','档案编号 5837']), 'docx');
         expect(Buffer.from(pdf.subarray(0, 5)).toString('latin1')).toBe('%PDF-');
         const info = await inspectFile(pdf, 'application/pdf');
         expect(info.pages).toBe(1);
         expect(info.text).toContain('Mietvertrag für die Wohnung');
         expect(info.text).toContain('Musterstraße 1');
+        expect(info.text).toContain('档案编号 5837');
         expect(service.status()).toMatchObject({ loaded: true, conversions: 1 });
 
         const mail = await readMail(

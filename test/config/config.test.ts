@@ -49,14 +49,14 @@ describe('lenientParse', () => {
     );
     expect(config.paperless.url).toBe('http://paperless:8000');
     expect(config.paperless.token).toBe('');
-    expect(config.ai.provider).toBe('openai');
-    expect(config.ai.openai.model).toBe('gpt-4.1');
+    expect(config.ai.provider).toBe('nimi');
+    expect(config.ai).not.toHaveProperty('openai');
     expect(config.ai.tokenLimit).toBe(128_000);
     expect(config.ai.temperature).toBe(0.2);
     expect(config.processing.concurrency).toBe(1);
     expect(config.processing.tags).toEqual(['ok']);
     expect(config.processing.functions).toMatchObject({ title: true, tags: false });
-    expect(config.rag).toMatchObject({ embeddingProvider: 'local', topK: 5 });
+    expect(config.rag).toMatchObject({ embeddingProvider: 'nimi', topK: 5 });
     expect((config as unknown as Record<string, unknown>).unknownKey).toBeUndefined();
   });
 
@@ -132,11 +132,11 @@ describe('legacy helpers', () => {
     });
     expect(res.values).toEqual({ paperless: { url: 'http://paperless:8000' } });
     expect(res.paths.get('paperless.url')).toBe('PAPERLESS_API_URL');
-    expect(res.empty).toEqual(['PAPERLESS_API_TOKEN', 'OPENAI_API_KEY', 'DISABLE_AUTOMATIC_PROCESSING']);
+    expect(res.empty).toEqual(['PAPERLESS_API_TOKEN', 'DISABLE_AUTOMATIC_PROCESSING']);
     expect(configFromEnv({ PAPERLESS_URL: 'http://only:8000' }).values).toEqual({ paperless: { url: 'http://only:8000' } });
   });
 
-  it('configFromEnv maps the new Ollama, Anthropic and processing variables', () => {
+  it('configFromEnv keeps processing options and discards retired provider variables', () => {
     const { values } = configFromEnv({
       OLLAMA_NUM_CTX: '8192',
       OLLAMA_THINK: 'false',
@@ -148,14 +148,9 @@ describe('legacy helpers', () => {
       SHARE_CREATED_OBJECTS: 'no',
     });
     expect(values).toEqual({
-      ai: {
-        ollama: { contextSize: 8192, think: 'off', unloadWhenIdle: true },
-        anthropic: { apiKey: 'sk-ant', model: 'claude-sonnet-5-5' },
-        custom: { extraBody: '{"top_k": 20}' },
-      },
       processing: { overwriteCorrespondent: true, shareCreatedObjects: false },
     });
-    expect(configFromEnv({ OLLAMA_THINK: 'medium' }).values).toEqual({ ai: { ollama: { think: 'medium' } } });
+    expect(configFromEnv({ OLLAMA_THINK: 'medium' }).values).toEqual({});
     expect(configFromEnv({ OLLAMA_THINK: 'maybe' }).values).toEqual({});
   });
 
@@ -230,8 +225,8 @@ describe('ConfigStore', () => {
     const c = store.current;
     expect(c.setupCompleted).toBe(true);
     expect(c.paperless).toEqual({ url: 'http://paperless:8000', token: '0123456789abcdef', username: 'admin', publicUrl: '' });
-    expect(c.ai.provider).toBe('ollama');
-    expect(c.ai.ollama).toMatchObject({ url: 'http://ollama:11434', model: 'qwen2.5:7b' });
+    expect(c.ai.provider).toBe('nimi');
+    expect(c.ai).not.toHaveProperty('ollama');
     expect(c.ai.tokenLimit).toBe(32_000);
     expect(c.ai.responseTokens).toBe(1500);
     expect(c.processing.systemPrompt).toBe(
@@ -272,7 +267,7 @@ describe('ConfigStore', () => {
     fs.writeFileSync(path.join(dir, '.env'), 'AI_PROVIDER=openai\nOPENAI_API_KEY=sk-1\n');
     const store = ConfigStore.load(dir, {});
     expect(store.current.setupCompleted).toBe(false);
-    expect(store.current.ai.openai.apiKey).toBe('sk-1');
+    expect(store.current.ai).not.toHaveProperty('openai');
   });
 
   it('applies environment overrides without persisting them and reports locked paths', () => {
@@ -300,47 +295,47 @@ describe('ConfigStore', () => {
 
   it('does not let empty environment variables replace stored values', () => {
     const dir = tempDir();
-    ConfigStore.load(dir, {}).update({ paperless: { url: 'http://stored:8000', token: 'stored-token' }, ai: { openai: { apiKey: 'sk-stored' } } });
+    ConfigStore.load(dir, {}).update({ paperless: { url: 'http://stored:8000', token: 'stored-token' } });
     const store = ConfigStore.load(dir, { PAPERLESS_API_URL: '', PAPERLESS_API_TOKEN: '', OPENAI_API_KEY: ' ' });
     expect(store.current.paperless).toMatchObject({ url: 'http://stored:8000', token: 'stored-token' });
-    expect(store.current.ai.openai.apiKey).toBe('sk-stored');
+    expect(store.current.ai).not.toHaveProperty('openai');
     expect(store.lockedPaths).toEqual({});
   });
 
   it('ignores invalid environment overrides and keeps the stored value', () => {
     const dir = tempDir();
-    ConfigStore.load(dir, {}).update({ ai: { provider: 'ollama' }, processing: { concurrency: 3 } });
+    ConfigStore.load(dir, {}).update({ ai: { provider: 'nimi' }, processing: { concurrency: 3 } });
     const store = ConfigStore.load(dir, { AI_PROVIDER: 'gemini', PROCESSING_CONCURRENCY: '50', OLLAMA_MODEL: 'mistral' });
-    expect(store.current.ai.provider).toBe('ollama');
+    expect(store.current.ai.provider).toBe('nimi');
     expect(store.current.processing.concurrency).toBe(3);
-    expect(store.current.ai.ollama.model).toBe('mistral');
+    expect(store.current.ai).not.toHaveProperty('ollama');
     // Invalid overrides are ignored, so the UI must not show these settings as locked.
-    expect(store.lockedPaths).toEqual({ 'ai.ollama.model': 'OLLAMA_MODEL' });
+    expect(store.lockedPaths).toEqual({});
   });
 
   it('keeps secrets when the masked placeholder is sent back', () => {
     const dir = tempDir();
     const store = ConfigStore.load(dir, {});
     store.ensureSecrets();
-    store.update({ paperless: { url: 'http://p', token: 'real-token' }, ai: { openai: { apiKey: 'sk-real' } } });
+    store.update({ paperless: { url: 'http://p', token: 'real-token' } });
     const { apiKey, jwtSecret } = store.current.security;
     expect(apiKey).toMatch(/^[0-9a-f]{64}$/);
     expect(jwtSecret).toMatch(/^[0-9a-f]{96}$/);
 
     const red = store.redacted();
     expect(red.paperless.token).toBe(SECRET_MASK);
-    expect(red.ai.openai.apiKey).toBe(SECRET_MASK);
+    expect(red.ai).not.toHaveProperty('openai');
     expect(red.security.apiKey).toBe(SECRET_MASK);
     expect(red.security.jwtSecret).toBe(SECRET_MASK);
     // empty secrets are not masked (so the UI can show that nothing is set)
-    expect(red.ai.custom.apiKey).toBe('');
+    expect(red.ai).not.toHaveProperty('custom');
     // the live config is not modified by redaction
     expect(store.current.paperless.token).toBe('real-token');
 
     // round trip of the redacted config does not change any secret
     store.update({ ...red, processing: { ...red.processing, concurrency: 2 } });
     expect(store.current.paperless.token).toBe('real-token');
-    expect(store.current.ai.openai.apiKey).toBe('sk-real');
+    expect(store.current.ai).not.toHaveProperty('openai');
     expect(store.current.security).toMatchObject({ apiKey, jwtSecret });
     expect(store.current.processing.concurrency).toBe(2);
 
@@ -372,11 +367,11 @@ describe('ConfigStore', () => {
   it('restores from config.json.bak when config.json is corrupt', () => {
     const dir = tempDir();
     const store = ConfigStore.load(dir, {});
-    store.update({ ai: { openai: { model: 'gpt-backup' } } });
-    store.update({ ai: { openai: { model: 'gpt-latest' } } });
+    store.update({ ai: { tokenLimit: 12000 } });
+    store.update({ ai: { tokenLimit: 24000 } });
     fs.writeFileSync(path.join(dir, 'config.json'), '{ broken json');
     const restored = ConfigStore.load(dir, {});
-    expect(restored.current.ai.openai.model).toBe('gpt-backup');
+    expect(restored.current.ai.tokenLimit).toBe(12000);
   });
 
   it('drops invalid stored values instead of failing', () => {
@@ -384,7 +379,7 @@ describe('ConfigStore', () => {
     fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ setupCompleted: true, ai: { provider: 'nope', tokenLimit: 5 }, processing: { systemPrompt: 'Mine' } }));
     const store = ConfigStore.load(dir, {});
     expect(store.current.setupCompleted).toBe(true);
-    expect(store.current.ai.provider).toBe('openai');
+    expect(store.current.ai.provider).toBe('nimi');
     expect(store.current.ai.tokenLimit).toBe(128_000);
     expect(store.current.processing.systemPrompt).toBe('Mine');
   });

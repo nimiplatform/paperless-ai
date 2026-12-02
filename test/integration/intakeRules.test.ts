@@ -70,7 +70,7 @@ describe('watch folder guards', () => {
     expect(watchFolderProblem(path.join(storage, 'ab'), list)).toMatch(/inside/);
     expect(watchFolderProblem(path.dirname(data), list)).toMatch(/contains/);
     expect(watchFolderProblem('/', list)).toMatch(/root/);
-    expect(watchFolderProblem('/etc/scans', list)).toMatch(/system directory/);
+    expect(watchFolderProblem(path.join(process.platform === 'win32' ? process.env.SystemRoot! : '/etc','scans'), list)).toMatch(/system directory/);
     expect(watchFolderProblem('consume', list)).toMatch(/absolute/);
     expect(watchFolderProblem('/app', list, ['/app'])).toMatch(/program/);
     expect(watchFolderProblem('/app/consume', list, ['/app'])).toBeNull();

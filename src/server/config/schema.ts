@@ -1,11 +1,5 @@
 import { z } from 'zod';
 import {
-  DEFAULT_ANTHROPIC_MODEL,
-  DEFAULT_AZURE_API_VERSION,
-  DEFAULT_OLLAMA_CONTEXT,
-  DEFAULT_OLLAMA_MODEL,
-  DEFAULT_OLLAMA_URL,
-  DEFAULT_OPENAI_MODEL,
   DEFAULT_PROCESSED_TAG,
   DEFAULT_SCAN_INTERVAL,
   DEFAULT_SYSTEM_PROMPT,
@@ -14,7 +8,6 @@ import { normalizePaperlessUrl } from './url.js';
 import {
   OCR_DEVICES,
   OCR_ENGINES,
-  OCR_VISION_PROVIDERS,
   OCR_LANGUAGES,
   OCR_MODEL_SIZES,
   OCR_MODEL_VERSIONS,
@@ -26,15 +19,6 @@ import { trimEnd } from '../util/trim.js';
 
 const str = (def = '') => z.string().trim().default(def);
 
-function isJsonObjectOrEmpty(value: string): boolean {
-  if (!value) return true;
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed);
-  } catch {
-    return false;
-  }
-}
 const bool = (def: boolean) => z.boolean().default(def);
 const tagList = z
   .array(z.string().trim().min(1).max(128))
@@ -155,10 +139,10 @@ export const promptWizardSchema = z.object({
   extra: z.string().trim().max(4000).default(''),
 });
 
-export const AI_PROVIDERS = ['openai', 'anthropic', 'ollama', 'custom', 'azure'] as const;
+export const AI_PROVIDERS = ['nimi'] as const;
 /** Thinking of Ollama models: auto = the model's default, levels for models such as gpt-oss. */
 export const OLLAMA_THINK = ['auto', 'off', 'on', 'low', 'medium', 'high'] as const;
-export const EMBEDDING_PROVIDERS = ['local', 'openai', 'ollama', 'custom', 'azure', 'none'] as const;
+export const EMBEDDING_PROVIDERS = ['nimi', 'none'] as const;
 
 export const configSchema = z.object({
   version: z.literal(1).default(1),
@@ -300,43 +284,7 @@ export const configSchema = z.object({
     .prefault({}),
   ai: z
     .object({
-      provider: z.enum(AI_PROVIDERS).default('openai'),
-      openai: z.object({ apiKey: str(), model: str(DEFAULT_OPENAI_MODEL) }).prefault({}),
-      /** Claude via Anthropic's Messages API. baseUrl: empty = api.anthropic.com (or a gateway/proxy). */
-      anthropic: z.object({ apiKey: str(), model: str(DEFAULT_ANTHROPIC_MODEL), baseUrl: str() }).prefault({}),
-      ollama: z
-        .object({
-          url: str(DEFAULT_OLLAMA_URL),
-          model: str(DEFAULT_OLLAMA_MODEL),
-          keepAlive: str(),
-          /**
-           * num_ctx sent with every request. Ollama reloads the model whenever num_ctx changes, so a
-           * fixed size keeps it loaded. 0 = sized per request (in powers of two).
-           */
-          contextSize: z.coerce
-            .number()
-            .int()
-            .min(0)
-            .max(1_048_576)
-            .refine((v) => v === 0 || v >= 2048, 'Use 0 (automatic) or at least 2048 tokens')
-            .default(DEFAULT_OLLAMA_CONTEXT),
-          think: z.enum(OLLAMA_THINK).default('auto'),
-          /** Unload the model from memory as soon as the processing queue is empty. */
-          unloadWhenIdle: bool(false),
-        })
-        .prefault({}),
-      custom: z
-        .object({
-          baseUrl: str(),
-          apiKey: str(),
-          model: str(),
-          /** JSON object merged into every chat request, e.g. {"chat_template_kwargs": {"enable_thinking": false}}. */
-          extraBody: z.string().trim().default('').refine(isJsonObjectOrEmpty, 'Must be a JSON object, e.g. {"top_k": 20}'),
-        })
-        .prefault({}),
-      azure: z
-        .object({ endpoint: str(), apiKey: str(), deployment: str(), apiVersion: str(DEFAULT_AZURE_API_VERSION) })
-        .prefault({}),
+      provider: z.literal('nimi').default('nimi'),
       /** Context window of the model in tokens. */
       tokenLimit: z.coerce.number().int().min(1024).max(10_000_000).default(128_000),
       /** Tokens reserved for the model's answer. */
@@ -411,7 +359,7 @@ export const configSchema = z.object({
   rag: z
     .object({
       enabled: bool(true),
-      embeddingProvider: z.enum(EMBEDDING_PROVIDERS).default('local'),
+      embeddingProvider: z.enum(EMBEDDING_PROVIDERS).default('nimi'),
       /** Empty = provider default. */
       embeddingModel: str(),
       /**
@@ -455,11 +403,6 @@ export const configSchema = z.object({
       /** The vision model that reads the pages when `engine` is "vision". */
       vision: z
         .object({
-          provider: z.enum(OCR_VISION_PROVIDERS).default('ollama'),
-          /** Ollama: http://host:11434; OpenAI-compatible: the base URL with /v1. */
-          url: str(),
-          model: str(),
-          apiKey: str(),
           /** Instruction sent with each page; empty = the built-in one. */
           prompt: z.string().max(4000).default(''),
           /** Longest a page may take. */
@@ -467,6 +410,7 @@ export const configSchema = z.object({
         })
         .prefault({}),
       language: z.enum(OCR_LANGUAGES).default('latin'),
+      recognitionLanguages: z.array(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,31}$/)).min(1).max(8).default(['eng']),
       quality: z.enum(OCR_QUALITY).default('balanced'),
       /** PP-OCRv5 (all languages) or PP-OCRv6 (Latin script, Chinese, Japanese – falls back to v5 for the others). */
       modelVersion: z.enum(OCR_MODEL_VERSIONS).default('v5'),
@@ -547,17 +491,12 @@ export type DeepPartial<T> = T extends (infer U)[] ? U[] : T extends object ? { 
 /** Paths of secret values that must never be sent to the browser verbatim. */
 export const SECRET_PATHS = [
   'paperless.token',
-  'ai.openai.apiKey',
-  'ai.anthropic.apiKey',
-  'ai.custom.apiKey',
-  'ai.azure.apiKey',
   'security.apiKey',
   'security.jwtSecret',
   'auth.oidc.clientSecret',
   'notifications.smtp.password',
   'archive.builtin.mailOAuth.microsoft.clientSecret',
   'archive.builtin.mailOAuth.google.clientSecret',
-  'ocr.vision.apiKey',
 ] as const;
 
 export const SECRET_MASK = '••••••••';

@@ -1,11 +1,11 @@
+import { testArchiveSession } from '../test/helpers/nimiSession.js';
 /**
  * Compatibility check against a REAL Paperless-ngx instance (2.x or 3.x),
  * using a fake LLM. ⚠ It modifies documents – only use a disposable test instance!
  *
  *   PAPERLESS_URL=http://localhost:8000 PAPERLESS_TOKEN=… npx tsx e2e/real-paperless-check.ts
  *
- * With OLLAMA_URL (+ OLLAMA_MODEL, OLLAMA_EMBED_MODEL) a real Ollama instance is used
- * instead of the fake LLM; content assertions are relaxed because answers vary.
+ * This compatibility check uses fixture AI responses. Test the Nimi route in the desktop app.
  *
  * Runs: version negotiation, metadata loading, automatic processing of all
  * documents (tags/correspondent/type/date/custom fields), undo, RAG indexing,
@@ -30,8 +30,7 @@ if (!url || !token) {
 }
 
 const step = (msg: string) => console.log(`\n▶ ${msg}`);
-const ollamaUrl = process.env.OLLAMA_URL;
-const realLlm = Boolean(ollamaUrl);
+
 const llm = await startMockLlm();
 llm.reply((req) => {
   if (req.system.includes('Return the result EXCLUSIVELY as one JSON object')) {
@@ -52,7 +51,7 @@ llm.reply((req) => {
 });
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pai-real-'));
-const ctx = new AppContext({ dataDir, env: {} });
+const ctx = new AppContext({dataDir,env:{},nimi:testArchiveSession(llm)});
 try {
   step('Connection test');
   const conn = await testPaperlessConnection(url, token);
@@ -62,9 +61,7 @@ try {
   ctx.config.update({
     setupCompleted: true,
     paperless: { url, token },
-    ai: realLlm
-      ? { provider: 'ollama', ollama: { url: ollamaUrl!, model: process.env.OLLAMA_MODEL ?? 'qwen2.5:1.5b' }, tokenLimit: 8192 }
-      : { provider: 'custom', custom: { baseUrl: llm.openaiUrl, model: 'mock' } },
+    ai:{provider:'nimi'},
     processing: {
       automatic: false,
       addProcessedTag: true,
@@ -73,9 +70,7 @@ try {
         { name: 'Rechnungsnummer', type: 'string', description: '' },
       ],
     },
-    rag: realLlm
-      ? { enabled: true, embeddingProvider: 'ollama', embeddingModel: process.env.OLLAMA_EMBED_MODEL ?? 'nomic-embed-text' }
-      : { enabled: true, embeddingProvider: 'custom', embeddingModel: 'mock-embed' },
+    rag:{enabled:true,embeddingProvider:'nimi'},
   });
   const client = ctx.paperless();
   const info = await client.connect();
@@ -84,7 +79,7 @@ try {
   step('Processing all documents');
   const engine = new ProcessingEngine(ctx);
   const queued = await engine.scan();
-  await engine.drain(realLlm ? 900_000 : 120_000);
+  await engine.drain(120_000);
   const counts = ctx.repos.documents.counts();
   console.log(`queued ${queued}, states`, counts);
   assert.ok(counts.processed > 0, 'no document processed');
@@ -98,9 +93,9 @@ try {
     );
   }
   assert.ok(meta.tags.some((t) => t.name === 'ai-processed'), 'processed tag missing');
-  const strom = realLlm ? docs.find((d) => /strom|stadtwerke|electric/i.test(d.title)) ?? docs[docs.length - 1] : docs.find((d) => d.title.startsWith('Stromrechnung'));
+  const strom = docs.find((d) => d.title.startsWith('Stromrechnung'));
   assert.ok(strom, 'electricity bill not renamed');
-  if (!realLlm) {
+  {
     assert.equal(strom!.created?.slice(0, 10), '2024-03-14');
     const betrag = meta.customFields.find((f) => f.name === 'Betrag');
     assert.ok(betrag, 'custom field Betrag not created');

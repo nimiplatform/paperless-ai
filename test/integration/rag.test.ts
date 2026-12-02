@@ -1,23 +1,11 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { ChatStreamEvent, RagSource } from '../../src/shared/api.js';
-import fs from 'node:fs';
-import { createHarness, makeTempDir, parseSsePayload, waitFor, type Harness } from '../helpers/appHarness.js';
-import { AppContext } from '../../src/server/context.js';
-import type { AppConfig, DeepPartial } from '../../src/server/config/schema.js';
 
-/** A context with configuration only (no Paperless, no AI) – enough to compute the embedding setup. */
-function createConfigOnlyContext(config: DeepPartial<AppConfig>): { ctx: AppContext; dispose: () => void } {
-  const dataDir = makeTempDir();
-  const ctx = new AppContext({ dataDir, env: {}, memoryDb: true });
-  ctx.config.update(config);
-  return {
-    ctx,
-    dispose: () => {
-      ctx.close();
-      fs.rmSync(dataDir, { recursive: true, force: true });
-    },
-  };
-}
+import { createHarness, parseSsePayload, waitFor, type Harness } from '../helpers/appHarness.js';
+
+
+
+
 import type { ChatRequestInfo } from '../helpers/mockLlm.js';
 import { RagService } from '../../src/server/rag/service.js';
 import { estimateTokens } from '../../src/server/ai/tokens.js';
@@ -90,8 +78,8 @@ describe('RAG with embeddings (hybrid search)', () => {
       enabled: true,
       state: 'idle',
       documents: 4,
-      embeddingProvider: 'custom',
-      embeddingModel: 'mock-embed',
+      embeddingProvider: 'nimi',
+      embeddingModel: 'text.embed',
       lastError: null,
       progress: null,
       vectorSearch: true,
@@ -101,8 +89,8 @@ describe('RAG with embeddings (hybrid search)', () => {
     expect(status.lastSyncAt).toBeGreaterThan(0);
     // embeddings were requested with the configured model at the custom endpoint
     const req = h.llm.embeddingRequests()[0];
-    expect(req.path).toBe('/v1/embeddings');
-    expect(req.body).toMatchObject({ model: 'mock-embed' });
+    expect(req.path).toBe('nimi/text.embed');
+    expect(req.body).toMatchObject({ purpose: 'retrieval-document' });
     // passages carry the document metadata; internal tags are not indexed
     const inputs = h.llm.embeddingRequests().flatMap((r) => r.body!.input as string[]);
     expect(inputs.find((t) => t.includes('City Power electricity'))).toBe(
@@ -182,12 +170,12 @@ describe('RAG with embeddings (hybrid search)', () => {
       .map((e) => e.text)
       .join('');
     expect(answer).toBe('The electricity bill was 89.50 EUR [1].');
-    expect(events.at(-1)).toEqual({ type: 'done', usage: { promptTokens: 400, completionTokens: 12, totalTokens: 412 }, model: 'test-model' });
+    expect(events.at(-1)).toEqual({ type: 'done', usage: { promptTokens: 400, completionTokens: 12, totalTokens: 412 }, model: 'Fixture text' });
 
     // first the query analysis (JSON, deterministic), then the answer with the numbered excerpts
     const [analysis, chatReq] = h.llm.chatRequests();
     expect(systemOf(analysis)).toMatch(/^You prepare searches/);
-    expect(analysis.body).toMatchObject({ response_format: { type: 'json_object' }, temperature: 0 });
+    expect(analysis.body).toMatchObject({ responseFormat: { type: 'json-object' }, temperature: 0 });
     expect(systemOf(analysis)).toContain('Electricity bill'); // example titles from the index
     const msgs = messagesOf(chatReq);
     expect(msgs[0].content).toContain('Cite the excerpts');
@@ -252,7 +240,7 @@ describe('RAG with embeddings (hybrid search)', () => {
     const events = parseSsePayload(res.payload) as ChatStreamEvent[];
     expect(events.filter((e) => e.type === 'status').map((e) => (e as { message: string }).message)).toContain('Understanding the question…');
     const [condense, answer] = h.llm.chatRequests();
-    expect(condense.body).toMatchObject({ response_format: { type: 'json_object' }, temperature: 0 });
+    expect(condense.body).toMatchObject({ responseFormat: { type: 'json-object' }, temperature: 0 });
     expect(messagesOf(condense).at(-1)!.content).toContain('Assistant: You have an electricity bill from City Power.');
     expect(messagesOf(condense).at(-1)!.content).toContain('Question: And in March?');
     const msgs = (answer.body as Msgs).messages;
@@ -305,13 +293,14 @@ describe('RAG with embeddings (hybrid search)', () => {
 
   it('re-embeds everything when the embedding model changes', async () => {
     const chunks = h.rag.status().chunks;
-    h.ctx.config.update({ rag: { embeddingModel: 'mock-embed-v2' } });
+    h.llm.spaceId = 'new-embedding-space';
+    await search(h,{query:'coverage'});
     h.llm.clearRequests();
     await h.rag.sync();
     const inputs = h.llm.embeddingRequests().flatMap((r) => r.body!.input as string[]);
     expect(inputs).toHaveLength(chunks);
-    expect(h.llm.embeddingRequests()[0].body).toMatchObject({ model: 'mock-embed-v2' });
-    expect(h.rag.status()).toMatchObject({ embeddingModel: 'mock-embed-v2', embedded: chunks, vectorSearch: true });
+    expect(h.ctx.repos.kv.get('nimi_embedding_space')).toBe('new-embedding-space');
+    expect(h.rag.status()).toMatchObject({ embeddingModel: 'text.embed', embedded: chunks, vectorSearch: true });
     expect((await search(h, { query: 'automobile coverage' })).sources[0].documentId).toBe(2);
   });
 
@@ -326,7 +315,7 @@ describe('RAG with embeddings (hybrid search)', () => {
   });
 
   it('keeps working with keyword search when the embedding service fails', async () => {
-    h.ctx.config.update({ rag: { embeddingModel: 'broken-model' } });
+    h.ctx.config.update({rag:{documentPrompt:'Archive passage: {text}'}});
     h.llm.opts.embeddingErrorStatus = 400;
     await h.rag.sync();
     expect(h.rag.status()).toMatchObject({ state: 'error', embedded: 0, vectorSearch: false });
@@ -348,67 +337,19 @@ describe('RAG embedding prompts', () => {
     h = null;
   });
 
-  it('uses the prompts the model expects – for remote providers too', async () => {
-    h = await createHarness({ embedding: 'custom', config: { rag: { embeddingModel: 'intfloat/multilingual-e5-large' } } });
-    seed(h);
-    await h.rag.sync();
-    const passages = inputs(h);
-    expect(passages.length).toBe(h.rag.status().chunks);
-    expect(passages.every((t) => t.startsWith('passage: Title: '))).toBe(true);
-    h.llm.clearRequests();
-    await search(h, { query: 'electricity' });
-    expect(inputs(h)).toEqual(['query: electricity']);
-    expect(h.rag.status().embeddingPrompts).toEqual({ query: 'query: ', document: 'passage: ', upgrade: null });
+  it('passes document and query purposes separately to the configured embedding route', async () => {
+    h=await createHarness({embedding:'custom'}); seed(h); await h.rag.sync();
+    expect(h.llm.embeddingRequests().every(r=>r.body?.purpose==='retrieval-document')).toBe(true);
+    h.llm.clearRequests(); await search(h,{query:'electricity'});
+    expect(h.llm.embeddingRequests()[0].body).toMatchObject({purpose:'retrieval-query',input:['electricity']});
   });
 
-  it('keeps an index made by an earlier version as it is until the prompts are switched on', async () => {
-    // An earlier version embedded remote models without prompts – the same as own prompts "{query}" / "{text}".
-    h = await createHarness({ embedding: 'custom', config: { rag: { embeddingModel: 'intfloat/multilingual-e5-large', queryPrompt: '{query}', documentPrompt: '{text}' } } });
-    seed(h);
-    await h.rag.sync();
-    const chunks = h.rag.status().chunks;
-    expect(inputs(h).every((t) => t.startsWith('Title: '))).toBe(true);
-
-    // After the update: automatic prompts would apply, but the stored vectors stay valid – nothing is embedded again.
-    h.ctx.config.update({ rag: { queryPrompt: '', documentPrompt: '' } });
-    h.llm.clearRequests();
-    await h.rag.sync();
-    expect(inputs(h)).toEqual([]);
-    expect(h.rag.status()).toMatchObject({
-      embedded: chunks,
-      vectorSearch: true,
-      embeddingPrompts: { query: '', document: '', upgrade: { query: 'query: ', document: 'passage: ' } },
-    });
-    await search(h, { query: 'electricity' });
-    expect(inputs(h)).toEqual(['electricity']);
-
-    // Switching on re-embeds everything with the prompts (logged-in users only).
-    expect((await h.inject({ method: 'POST', url: '/api/rag/embedding-prompts', headers: h.apiKeyHeaders() })).statusCode).toBe(403);
-    const cookie = await h.login();
-    h.llm.clearRequests();
-    expect((await h.inject({ method: 'POST', url: '/api/rag/embedding-prompts', headers: { cookie } })).statusCode).toBe(200);
-    await waitFor(() => h!.rag.status().state === 'idle' && h!.rag.status().embedded === chunks);
-    const passages = inputs(h);
-    expect(passages).toHaveLength(chunks);
-    expect(passages.every((t) => t.startsWith('passage: '))).toBe(true);
-    expect(h.rag.status().embeddingPrompts).toEqual({ query: 'query: ', document: 'passage: ', upgrade: null });
-    expect((await h.inject({ method: 'POST', url: '/api/rag/embedding-prompts', headers: { cookie } })).statusCode).toBe(409);
-    // stays switched on after a restart of the service
-    const again = new RagService(h.ctx);
-    expect(again.embeddingSetup().prompts).toEqual({ query: 'query: ', document: 'passage: ' });
-    await again.stop();
-  });
-
-  it('a new embedding model gets its prompts right away', async () => {
-    h = await createHarness({ embedding: 'custom' });
-    seed(h);
-    await h.rag.sync();
-    expect(inputs(h).every((t) => t.startsWith('Title: '))).toBe(true);
-    h.ctx.config.update({ rag: { embeddingModel: 'jeffh/intfloat-multilingual-e5-large:f16' } });
-    h.llm.clearRequests();
-    await h.rag.sync();
-    expect(inputs(h).every((t) => t.startsWith('passage: Title: '))).toBe(true);
-    expect(h.rag.status().embeddingPrompts.upgrade).toBeNull();
+  it('replaces obsolete provider-space vectors when loading an older archive', async () => {
+    h=await createHarness({embedding:'custom'}); seed(h); await h.rag.sync();
+    h.ctx.repos.kv.set('rag_embedding_key','custom:legacy');
+    h.llm.clearRequests(); await h.rag.sync();
+    expect(inputs(h).length).toBe(h.rag.status().chunks);
+    expect(h.ctx.repos.kv.get('rag_embedding_key')).toBe('nimi:text.embed');
   });
 
   it('uses own prompts with placeholders and re-embeds when they change', async () => {
@@ -427,21 +368,6 @@ describe('RAG embedding prompts', () => {
     expect(inputs(h).every((t) => t.startsWith('passage: '))).toBe(true);
   });
 
-  it('leaves the built-in model and models without prompts exactly as before', async () => {
-    // The keys are the ones of earlier versions, so existing indexes stay valid.
-    const cases: [DeepPartial<AppConfig>, string, { query: string; document: string }][] = [
-      [{ rag: { embeddingProvider: 'local', embeddingModel: '' } }, 'local:Xenova/multilingual-e5-small@', { query: 'query: ', document: 'passage: ' }],
-      [{ rag: { embeddingProvider: 'openai', embeddingModel: '' } }, 'openai:text-embedding-3-small@', { query: '', document: '' }],
-      [{ rag: { embeddingProvider: 'ollama', embeddingModel: 'bge-m3' }, ai: { ollama: { url: 'http://ollama:11434' } } }, 'ollama:bge-m3@http://ollama:11434', { query: '', document: '' }],
-    ];
-    for (const [config, key, prompts] of cases) {
-      const { ctx, dispose } = createConfigOnlyContext(config);
-      const service = new RagService(ctx);
-      expect(service.embeddingSetup()).toEqual({ key, prompts, upgrade: null });
-      await service.stop();
-      dispose();
-    }
-  });
 });
 
 describe('RAG without embeddings (keyword only)', () => {

@@ -3,15 +3,7 @@ import { Archive, ArrowLeft, ArrowRight, Bot, Check, Plug, Rocket, Sparkles, Wor
 import type { ConnectionTestResult, SessionInfo } from '@shared/api';
 import { AuthShell, OrDivider } from './Login';
 import { SsoButton } from '../components/singleSignOn';
-import {
-  AiSection,
-  ConnectionSection,
-  FunctionsSection,
-  modelOf,
-  ProcessingSection,
-  type Config,
-  type Locked,
-} from '../components/settingsForms';
+import { AiSection, ConnectionSection, FunctionsSection, ProcessingSection, type Config, type Locked } from '../components/settingsForms';
 import { Alert, Button, Field, IconChip, Input, Spinner } from '../components/ui';
 import { ApiError, currentSetupCode, errorMessage, get, post, setSetupCode } from '../lib/api';
 import { useDraft } from '../lib/draft';
@@ -253,7 +245,7 @@ function Wizard({
     account: t('Create your account'),
     archive: t('Where do your documents live?'),
     paperless: t('Connect Paperless-ngx'),
-    ai: t('Choose your AI provider'),
+    ai: t('Configure document analysis'),
     processing: t('Processing'),
     finish: t('Ready to go'),
   };
@@ -261,7 +253,7 @@ function Wizard({
     account: t('Protects the web interface'),
     archive: t('Paperless-ngx or the built-in archive'),
     paperless: t('URL and API token'),
-    ai: t('Cloud, compatible API or local'),
+    ai: t('Nimi model settings'),
     processing: t('What the AI may change'),
     finish: t('Review and start'),
   };
@@ -419,7 +411,7 @@ function Wizard({
                 </Field>
                 <p className="text-xs text-muted">
                   {t(
-                    'OCR is switched on for the built-in archive: scans are read with PaddleOCR, digital PDFs keep their own text.',
+                    'OCR is enabled for the built-in archive. Nimi reads scans, and digital PDFs keep their existing text.',
                   )}
                 </p>
               </div>
@@ -442,7 +434,7 @@ function Wizard({
           <div className="space-y-4">
             <div>
               <p className="text-sm text-muted">
-                {t('Use a local model with Ollama for full privacy, or any OpenAI-compatible service.')}
+                {t('Choose the model in the Nimi model settings above the archive.')}
               </p>
             </div>
             <AiSection draft={draft} set={set} locked={locked} apiBase="setup" />
@@ -483,7 +475,7 @@ function Wizard({
                 {
                   icon: <Bot />,
                   label: t('AI provider'),
-                  value: `${draft.ai.provider} · ${modelOf(draft.ai)}`,
+                  value: 'Nimi',
                 },
                 {
                   icon: <Workflow />,

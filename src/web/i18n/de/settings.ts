@@ -1,63 +1,28 @@
 /** German texts – see src/web/lib/i18n.tsx. Key: the English text in the code. */
 const de: Record<string, string> = {
+  'OCR is enabled for the built-in archive. Nimi reads scans, and digital PDFs keep their existing text.': 'Die Texterkennung ist für das integrierte Archiv aktiviert. Nimi liest Scans; digitale PDFs behalten ihren vorhandenen Text.',
+  'OCR result – now saved': 'OCR-Ergebnis – jetzt gespeichert',
+  'OCR result': 'OCR-Ergebnis',
+  'Nimi reads the documents and replaces their text (can be reverted). Afterwards they run through the AI analysis again (title, tags, correspondent, …).': 'Nimi liest die Dokumente und ersetzt ihren Text. Du kannst die Änderung rückgängig machen. Danach werden Titel, Tags und Korrespondent erneut ermittelt.',
+  'Nimi reads the documents. Afterwards they run through the AI analysis again (title, tags, correspondent, …).': 'Nimi liest die Dokumente. Danach werden Titel, Tags und Korrespondent erneut ermittelt.',
+  'Find documents with missing or unreadable text. Read them again with Nimi and review their titles and tags.': 'Finde Dokumente mit fehlendem oder unlesbarem Text. Lass Nimi sie erneut lesen und prüfe ihre Titel und Tags.',
+  'Choose your text generation model in Model settings above the archive.': 'Wähle das Modell zur Texterzeugung in den Modelleinstellungen über dem Archiv.',
+  'Semantic search': 'Semantische Suche',
+  'Image and PDF decoding are unavailable.': 'Bilder und PDF-Dateien können nicht gelesen werden.',
+  'Nimi document OCR · word positions': 'Nimi-Dokumentenerkennung · Wortpositionen',
+  'Nimi vision model · transcription': 'Nimi-Bildmodell · Texterkennung',
+  Instruction: 'Anweisung',
+  'OCR languages': 'OCR-Sprachen',
+  'Enter language codes from the configured OCR model, separated by spaces.': 'Gib die Sprachcodes des gewählten OCR-Modells durch Leerzeichen getrennt ein.',
+  'Text quality threshold': 'Schwellenwert für die Textqualität',
+  'Configure document analysis': 'Dokumentenanalyse einrichten',
+  'Nimi model settings': 'Nimi-Modelleinstellungen',
+  'Choose the model in the Nimi model settings above the archive.': 'Wähle das Modell in den Nimi-Modelleinstellungen über dem Archiv.',
   // components/settingsForms.tsx: OCR engine and vision model (#1055)
   'Enable OCR': 'OCR aktivieren',
   Engine: 'Engine',
-  'Runs on this server. The models (6 to 140 MB, depending on the choice below) are downloaded on first use into the data directory.':
-    'Läuft auf diesem Server. Die Modelle (6 bis 140 MB, je nach Auswahl unten) werden bei der ersten Nutzung ins Datenverzeichnis geladen.',
-  'PaddleOCR (local, on this server)': 'PaddleOCR (lokal, auf diesem Server)',
-  'Vision model (Ollama or OpenAI-compatible API)': 'Vision-Modell (Ollama oder OpenAI-kompatible API)',
-  'PaddleOCR settings for the OCR API server (it always reads with PaddleOCR):':
-    'PaddleOCR-Einstellungen für den OCR-API-Server (er liest immer mit PaddleOCR):',
-  Provider: 'Anbieter',
-  'OpenAI-compatible API (vLLM, LM Studio, llama.cpp, OpenRouter, OpenAI …)':
-    'OpenAI-kompatible API (vLLM, LM Studio, llama.cpp, OpenRouter, OpenAI …)',
-  Address: 'Adresse',
-  'The base address with /v1.': 'Die Basisadresse mit /v1.',
-  'A model that reads images, e.g. glm-ocr, qwen2.5vl, minicpm-v.':
-    'Ein Modell, das Bilder liest, z. B. glm-ocr, qwen2.5vl, minicpm-v.',
-  'Empty for servers without a key.': 'Leer bei Servern ohne Schlüssel.',
-  'Time per page (seconds)': 'Zeit pro Seite (Sekunden)',
-  'Instruction (optional)': 'Anweisung (optional)',
-  'Empty: transcribe the page exactly, nothing else. Models made for OCR often want their own short instruction, e.g. glm-ocr: Text Recognition:':
-    'Leer: die Seite genau abschreiben, sonst nichts. Modelle speziell für OCR erwarten oft eine eigene kurze Anweisung, z. B. glm-ocr: Text Recognition:',
-  'The pages are sent as images to this server. With a cloud service, your documents leave your network.':
-    'Die Seiten werden als Bilder an diesen Server geschickt. Bei einem Cloud-Dienst verlassen deine Dokumente dein Netzwerk.',
-  'Test with a sample page': 'Mit einer Beispielseite testen',
-  'Answer of the model': 'Antwort des Modells',
-  // OCR options (src/shared/ocr.ts)
-  'Latin script – German, English, French, Spanish, Italian, Dutch, Polish, … (30+ languages)':
-    'Lateinische Schrift – Deutsch, Englisch, Französisch, Spanisch, Italienisch, Niederländisch, Polnisch, … (30+ Sprachen)',
-  'English only': 'Nur Englisch',
-  'Chinese, English, Japanese': 'Chinesisch, Englisch, Japanisch',
-  'Cyrillic – Russian, Bulgarian, Serbian, …': 'Kyrillisch – Russisch, Bulgarisch, Serbisch, …',
-  'East Slavic – Russian, Ukrainian, Belarusian': 'Ostslawisch – Russisch, Ukrainisch, Belarussisch',
-  Greek: 'Griechisch',
-  'Arabic script': 'Arabische Schrift',
-  'Devanagari – Hindi, Marathi, Nepali, …': 'Devanagari – Hindi, Marathi, Nepali, …',
-  Korean: 'Koreanisch',
-  Thai: 'Thailändisch',
-  Tamil: 'Tamilisch',
-  Telugu: 'Telugu',
   Fast: 'Schnell',
   Accurate: 'Genau',
-  'Fast – good for clean scans and large print': 'Schnell – gut für saubere Scans und große Schrift',
-  'Balanced – recommended': 'Ausgewogen – empfohlen',
-  'Accurate – small print and difficult scans (larger model, slow on CPU)':
-    'Genau – kleine Schrift und schwierige Scans (größeres Modell, langsam auf der CPU)',
-  Tiny: 'Winzig',
-  Small: 'Klein',
-  Medium: 'Mittel',
-  'Tiny – fastest, least memory (6 MB download, no Japanese)':
-    'Winzig – am schnellsten, am wenigsten Speicher (6 MB Download, kein Japanisch)',
-  'Small – recommended (31 MB download)': 'Klein – empfohlen (31 MB Download)',
-  'Medium – most accurate, slow on the CPU (139 MB download)': 'Mittel – am genauesten, langsam auf der CPU (139 MB Download)',
-  'Automatic – GPU: after each document': 'Automatisch – GPU: nach jedem Dokument',
-  'After each document': 'Nach jedem Dokument',
-  'After 10 idle minutes': 'Nach 10 Minuten ohne OCR',
-  'PP-OCRv6 tiny does not read Japanese – PP-OCRv5 is used (small and medium do)':
-    'PP-OCRv6 „Winzig“ liest kein Japanisch – PP-OCRv5 wird verwendet („Klein“ und „Mittel“ können es)',
-  'PP-OCRv6 does not read {language} – PP-OCRv5 is used': 'PP-OCRv6 liest {language} nicht – PP-OCRv5 wird verwendet',
   'Select|field type': 'Auswahl',
   // components/settingsForms.tsx
   'Stored – leave empty to keep the current value': 'Gespeichert – leer lassen, um den aktuellen Wert zu behalten',
@@ -74,65 +39,10 @@ const de: Record<string, string> = {
   'Used for links that open in your browser, if it differs from the URL above.':
     'Für Links, die sich in deinem Browser öffnen – falls sie von der URL oben abweicht.',
   'Test connection': 'Verbindung testen',
-  'GPT models via api.openai.com': 'GPT-Modelle über api.openai.com',
-  'Claude models via api.anthropic.com': 'Claude-Modelle über api.anthropic.com',
-  'Local models, fully private': 'Lokale Modelle, komplett privat',
-  'OpenAI-compatible': 'OpenAI-kompatibel',
-  'Deployments in Azure': 'Deployments in Azure',
-  'Must be a JSON object': 'Muss ein JSON-Objekt sein',
-  'Invalid JSON': 'Ungültiges JSON',
-  'The provider returned no models': 'Der Anbieter hat keine Modelle geliefert',
-  'Load the models offered by the provider': 'Die Modelle des Anbieters laden',
   Load: 'Laden',
-  'Use {model}': '{model} verwenden',
-  'OpenAI shut {model} down on {date} – requests to it fail. Its recommended replacement is {replacement}.':
-    'OpenAI hat {model} am {date} abgeschaltet – Anfragen daran schlagen fehl. Der empfohlene Nachfolger ist {replacement}.',
-  'OpenAI shuts {model} down on {date}. Its recommended replacement is {replacement}.':
-    'OpenAI schaltet {model} am {date} ab. Der empfohlene Nachfolger ist {replacement}.',
   'AI provider': 'KI-Anbieter',
-  'Provider set by {name}': 'Anbieter festgelegt durch {name}',
-  'API key': 'API-Schlüssel',
   Model: 'Modell',
-  'A small, fast model is enough for document analysis – the suggestions are the models of your account. Reasoning models run with low reasoning effort.':
-    'Für die Dokumentanalyse reicht ein kleines, schnelles Modell – die Vorschläge sind die Modelle deines Kontos. Reasoning-Modelle laufen mit geringem Reasoning-Aufwand.',
-  'console.anthropic.com → API keys': 'console.anthropic.com → API keys',
-  'Haiku is fast and inexpensive for document analysis; Sonnet and Opus are more thorough for difficult documents – the suggestions are the current models.':
-    'Haiku ist schnell und günstig für die Dokumentanalyse; Sonnet und Opus arbeiten bei schwierigen Dokumenten gründlicher – die Vorschläge sind die aktuellen Modelle.',
-  'Base URL (optional)': 'Basis-URL (optional)',
-  'Only for an API gateway or proxy – leave empty for api.anthropic.com.':
-    'Nur für ein API-Gateway oder einen Proxy – für api.anthropic.com leer lassen.',
-  'Ollama URL': 'Ollama-URL',
-  'From Docker use e.g. http://host.docker.internal:11434': 'Aus Docker heraus z. B. http://host.docker.internal:11434',
-  'Models with JSON / structured output support work best – the suggestions are the models installed in Ollama.':
-    'Am besten eignen sich Modelle mit Unterstützung für JSON / strukturierte Ausgabe – die Vorschläge sind die in Ollama installierten Modelle.',
-  'Context size (num_ctx)': 'Kontextgröße (num_ctx)',
-  'Tokens for prompt, thinking and answer. A fixed size keeps the model loaded – Ollama reloads it whenever num_ctx changes. 0 = sized per document. Larger sizes need more (V)RAM.':
-    'Tokens für Prompt, Denken und Antwort. Eine feste Größe hält das Modell geladen – Ollama lädt es neu, sobald sich num_ctx ändert. 0 = Größe je Dokument. Größere Werte brauchen mehr (V)RAM.',
-  Thinking: 'Denkmodus',
-  'For thinking models (qwen3, gpt-oss, deepseek-r1 …). Off is much faster and gives non-thinking models the whole context window.':
-    'Für Modelle mit Denkmodus (qwen3, gpt-oss, deepseek-r1 …). „Aus“ ist deutlich schneller und lässt Modellen ohne Denkmodus das ganze Kontextfenster.',
-  'Model default': 'Standard des Modells',
   Off: 'Aus',
-  On: 'An',
-  'Low (gpt-oss)': 'Niedrig (gpt-oss)',
-  'Medium (gpt-oss)': 'Mittel (gpt-oss)',
-  'High (gpt-oss)': 'Hoch (gpt-oss)',
-  'Keep model loaded (optional)': 'Modell geladen halten (optional)',
-  'Ollama keep_alive, e.g. "5m", "1h" or "0" to unload right after each request.':
-    'Ollama keep_alive, z. B. „5m“, „1h“ oder „0“, um es direkt nach jeder Anfrage zu entladen.',
-  'Ollama default': 'Ollama-Standard',
-  'Unload the model when the queue is empty': 'Modell entladen, wenn die Warteschlange leer ist',
-  'Base URL': 'Basis-URL',
-  'OpenAI-compatible endpoint including the version, e.g. https://api.deepseek.com/v1 or https://openrouter.ai/api/v1':
-    'OpenAI-kompatibler Endpunkt einschließlich Version, z. B. https://api.deepseek.com/v1 oder https://openrouter.ai/api/v1',
-  'Leave empty if the endpoint needs no key.': 'Leer lassen, wenn der Endpunkt keinen Schlüssel braucht.',
-  'Extra request parameters (optional)': 'Zusätzliche Anfrageparameter (optional)',
-  'JSON object added to every request. Turn off thinking on vLLM / llama.cpp: {vllm}, OpenRouter: {openrouter}':
-    'JSON-Objekt, das jeder Anfrage hinzugefügt wird. Denkmodus abschalten bei vLLM / llama.cpp: {vllm}, OpenRouter: {openrouter}',
-  Endpoint: 'Endpunkt',
-  'Deployment name': 'Deployment-Name',
-  'API version': 'API-Version',
-  'Advanced model settings': 'Erweiterte Modelleinstellungen',
   'Context window (tokens)': 'Kontextfenster (Tokens)',
   'Long documents are truncated to fit.': 'Lange Dokumente werden passend gekürzt.',
   'Answer tokens': 'Antwort-Tokens',
@@ -140,7 +50,6 @@ const de: Record<string, string> = {
   Temperature: 'Temperatur',
   'Low values = consistent results.': 'Niedrige Werte = gleichbleibende Ergebnisse.',
   'Timeout (seconds)': 'Timeout (Sekunden)',
-  'Test AI connection': 'KI-Verbindung testen',
   'Every 5 minutes': 'Alle 5 Minuten',
   'Every 15 minutes': 'Alle 15 Minuten',
   'Every 30 minutes': 'Alle 30 Minuten',
@@ -253,27 +162,7 @@ const de: Record<string, string> = {
   'Your index was built without the prompts this model works better with ({prompts}). Switching to them embeds all documents again; until that is done, the search finds fewer documents by meaning.':
     'Dein Index wurde ohne die Prompts erstellt, mit denen dieses Modell besser arbeitet ({prompts}). Der Wechsel bettet alle Dokumente neu ein; bis das erledigt ist, findet die Suche weniger Dokumente nach ihrer Bedeutung.',
   'Use the prompts and re-embed': 'Prompts verwenden und neu einbetten',
-  'Built-in multilingual model (runs on the CPU, no external service). Default: Xenova/multilingual-e5-small':
-    'Eingebautes mehrsprachiges Modell (läuft auf der CPU, kein externer Dienst). Standard: Xenova/multilingual-e5-small',
-  'Uses the Ollama URL from the AI settings. Default: nomic-embed-text (run "ollama pull nomic-embed-text")':
-    'Verwendet die Ollama-URL aus den KI-Einstellungen. Standard: nomic-embed-text („ollama pull nomic-embed-text“ ausführen)',
-  'Uses the OpenAI API key. Default: text-embedding-3-small':
-    'Verwendet den OpenAI-API-Schlüssel. Standard: text-embedding-3-small',
-  'Uses the base URL / key of the OpenAI-compatible provider. Default: text-embedding-3-small':
-    'Verwendet Basis-URL / Schlüssel des OpenAI-kompatiblen Anbieters. Standard: text-embedding-3-small',
-  'Uses the Azure endpoint and key; enter the name of your embedding deployment as model.':
-    'Verwendet Azure-Endpunkt und -Schlüssel; gib als Modell den Namen deines Embedding-Deployments ein.',
-  'Keyword search only (BM25). Smallest footprint, no semantic search.':
-    'Nur Stichwortsuche (BM25). Geringster Ressourcenbedarf, keine semantische Suche.',
   'Enable “Ask your archive”': '„Frag dein Archiv“ aktivieren',
-  'Embeddings (semantic search)': 'Embeddings (semantische Suche)',
-  'Local model (not installed)': 'Lokales Modell (nicht installiert)',
-  'Local model': 'Lokales Modell',
-  'OpenAI-compatible provider': 'OpenAI-kompatibler Anbieter',
-  'None (keyword search only)': 'Keine (nur Stichwortsuche)',
-  'Embedding model': 'Embedding-Modell',
-  'Leave empty for the default. Changing the model re-embeds all documents.':
-    'Leer lassen für den Standard. Ein Modellwechsel bettet alle Dokumente neu ein.',
   Default: 'Standard',
   'Documents per answer': 'Dokumente pro Antwort',
   'How many documents are given to the AI.': 'Wie viele Dokumente die KI bekommt.',
@@ -321,33 +210,8 @@ const de: Record<string, string> = {
   'OCR API server': 'OCR-API-Server',
   'Other applications send files here and get the text and a searchable PDF back – Paperless-ngx as its remote OCR engine, or any app through a simple API. Works on its own, whatever the archive and the setting above: the models load with the first file and are unloaded as set below.':
     'Andere Anwendungen schicken Dateien hierher und bekommen den Text und ein durchsuchbares PDF zurück – Paperless-ngx als seine externe OCR-Engine oder jede App über eine einfache API. Funktioniert eigenständig, unabhängig vom Archiv und der Einstellung oben: Die Modelle laden mit der ersten Datei und werden wie unten eingestellt entladen.',
-  'Language / script': 'Sprache / Schrift',
-  'The recognition model. “Latin script” covers German, English and most European languages.':
-    'Das Erkennungsmodell. „Lateinische Schrift“ deckt Deutsch, Englisch und die meisten europäischen Sprachen ab.',
   Quality: 'Qualität',
-  '{quality} – with PP-OCRv6 it sets the resolution, the model size sets the models':
-    '{quality} – bei PP-OCRv6 bestimmt sie die Auflösung, die Modellgröße bestimmt die Modelle',
-  'PP-OCRv5 – all languages': 'PP-OCRv5 – alle Sprachen',
-  'PP-OCRv6 – Latin, Chinese, Japanese': 'PP-OCRv6 – Lateinisch, Chinesisch, Japanisch',
-  'Model size': 'Modellgröße',
-  Device: 'Gerät',
-  'NVIDIA GPU support (CUDA) is installed.': 'NVIDIA-GPU-Unterstützung (CUDA) ist installiert.',
-  'GPU needs the CUDA image (:latest-cuda) – otherwise the CPU is used.':
-    'Für die GPU ist das CUDA-Image (:latest-cuda) nötig – sonst wird die CPU verwendet.',
-  'Automatic (GPU if available)': 'Automatisch (GPU, falls verfügbar)',
-  'NVIDIA GPU (CUDA)': 'NVIDIA-GPU (CUDA)',
-  'CPU threads': 'CPU-Threads',
-  '0 = automatic (all cores, at most 8).': '0 = automatisch (alle Kerne, höchstens 8).',
   'Max. pages per document': 'Max. Seiten pro Dokument',
-  '0 = all pages.': '0 = alle Seiten.',
-  'Unload the OCR models': 'OCR-Modelle entladen',
-  'Frees their memory. Automatic: on the GPU after each document – before the AI analysis, so that a local model (Ollama, llama.cpp) on the same GPU gets it; on the CPU after 10 idle minutes. Loading them again takes a few seconds.':
-    'Gibt ihren Speicher frei. Automatisch: auf der GPU nach jedem Dokument – vor der KI-Analyse, damit ein lokales Modell (Ollama, llama.cpp) auf derselben GPU ihn bekommt; auf der CPU nach 10 Minuten Leerlauf. Erneutes Laden dauert ein paar Sekunden.',
-  'Straighten rotated pages': 'Gedrehte Seiten ausrichten',
-  'Detects pages scanned sideways or upside down.': 'Erkennt seitlich oder kopfüber gescannte Seiten.',
-  '“Poor text” below score': '„Schlechter Text“ unter Bewertung',
-  'Text quality is rated 0–100. Lower values read fewer documents automatically.':
-    'Die Textqualität wird mit 0–100 bewertet. Bei niedrigeren Werten werden automatisch weniger Dokumente gelesen.',
   'Single sign-on (OpenID Connect)': 'Single Sign-on (OpenID Connect)',
   'Sign in with Authentik, Keycloak, Authelia, Zitadel, Pocket ID or any other OpenID Connect provider.':
     'Anmelden mit Authentik, Keycloak, Authelia, Zitadel, Pocket ID oder jedem anderen OpenID-Connect-Anbieter.',

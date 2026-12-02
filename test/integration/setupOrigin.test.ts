@@ -15,7 +15,7 @@ function setupPayload(username = 'admin') {
     password: 'long enough password',
     config: {
       paperless: { url: h.paperless.url, token: h.paperless.token },
-      ai: { provider: 'custom', custom: { baseUrl: h.llm.openaiUrl, model: 'test-model', apiKey: 'sk-setup' } },
+      ai: { provider: 'nimi' },
     },
   };
 }

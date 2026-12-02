@@ -6,7 +6,6 @@ import { ruleLabel } from '../../shared/promptRules.js';
 import type { Services } from '../http/app.js';
 import { HttpProblem } from '../http/helpers.js';
 import { promptRuleSchema } from '../config/schema.js';
-import { activeModel } from '../ai/factory.js';
 import { rulePrompt } from '../processing/promptRules.js';
 import { describePlan, planAnalysis } from '../workflows/analysis.js';
 import { replaceRuleWorkflows, ruleWorkflows } from '../workflows/promptRules.js';
@@ -44,7 +43,7 @@ export const promptRuleRoutes =
         storagePaths: extras?.storagePaths.map((s) => s.name) ?? [],
         owners: extras?.users.map((u) => u.username) ?? [],
         customFields: ctx.cfg.processing.customFields.map((c) => c.name),
-        model: activeModel(ctx.cfg.ai),
+        model: (await ctx.aiInfo()).model,
       };
     };
 

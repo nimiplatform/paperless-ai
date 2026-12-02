@@ -18,7 +18,7 @@ afterAll(() => h.close());
 function setupConfig(overrides: Record<string, unknown> = {}) {
   return {
     paperless: { url: `${h.paperless.url}/api/`, token: h.paperless.token },
-    ai: { provider: 'custom', custom: { baseUrl: h.llm.openaiUrl, model: 'test-model', apiKey: 'sk-setup' } },
+    ai: { provider: 'nimi' },
     ...overrides,
   };
 }
@@ -49,12 +49,12 @@ describe('setup wizard', () => {
 
   it('lists models of the AI provider during setup', async () => {
     const res = await h.inject({ method: 'POST', url: '/api/setup/models', payload: { ai: setupConfig().ai } });
-    expect(res.json()).toEqual({ models: ['other-model', 'test-model'] });
+    expect(res.json()).toEqual({ models: ['main'] });
   });
 
   it('never sends preset secrets to another server before an account exists', async () => {
     // e.g. token and key preset by environment variables on a fresh installation
-    h.ctx.config.update({ paperless: { url: h.paperless.url, token: h.paperless.token }, ai: { provider: 'custom', custom: { baseUrl: h.llm.openaiUrl, model: 'test-model', apiKey: 'sk-preset' } } });
+    h.ctx.config.update({ paperless: { url: h.paperless.url, token: h.paperless.token }, ai: { provider: 'nimi' } });
     const otherPaperless = await startMockPaperless({ token: 'other' });
     const otherLlm = await startMockLlm();
     try {
@@ -72,15 +72,7 @@ describe('setup wizard', () => {
 
       await h.inject({ method: 'POST', url: '/api/setup/models', payload: { ai: { custom: { baseUrl: otherLlm.openaiUrl, apiKey: SECRET_MASK } } } });
       await h.inject({ method: 'POST', url: '/api/setup/test-ai', payload: { ai: { custom: { baseUrl: otherLlm.openaiUrl } } } });
-      expect(otherLlm.requests.length).toBeGreaterThan(0);
-      for (const r of otherLlm.requests) expect(JSON.stringify(r.headers)).not.toContain('sk-preset');
-      // the preset key is used for its own server, an entered key anywhere
-      h.llm.clearRequests();
-      await h.inject({ method: 'POST', url: '/api/setup/models', payload: { ai: { custom: { apiKey: SECRET_MASK } } } });
-      expect(h.llm.requests[0].headers.authorization).toBe('Bearer sk-preset');
-      otherLlm.clearRequests();
-      await h.inject({ method: 'POST', url: '/api/setup/models', payload: { ai: { custom: { baseUrl: otherLlm.openaiUrl, apiKey: 'sk-other' } } } });
-      expect(otherLlm.requests[0].headers.authorization).toBe('Bearer sk-other');
+      expect(otherLlm.requests).toHaveLength(0);
       expect(h.ctx.repos.users.count()).toBe(0);
     } finally {
       await otherPaperless.close();
@@ -137,10 +129,10 @@ describe('setup wizard', () => {
     // the Paperless URL is stored without the /api suffix (used for document links)
     expect(h.ctx.cfg.paperless.url).toBe(h.paperless.url);
     expect(h.ctx.documentLink(7)).toBe(`${h.paperless.url}/documents/7/details`);
-    expect(h.ctx.cfg.ai.custom.apiKey).toBe('sk-setup');
+    expect(h.ctx.cfg.ai).not.toHaveProperty('custom');
     const saved = JSON.parse(fs.readFileSync(path.join(h.dataDir, 'config.json'), 'utf8'));
     expect(saved.setupCompleted).toBe(true);
-    expect(saved.ai.provider).toBe('custom');
+    expect(saved.ai.provider).toBe('nimi');
 
     const session = await h.inject({ method: 'GET', url: '/api/session', headers: { cookie } });
     expect(session.json()).toMatchObject({ authenticated: true, setupRequired: false, needsUser: false, user: { username: 'admin' } });

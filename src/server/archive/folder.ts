@@ -24,7 +24,7 @@ const SPECIAL_DIRS = new Set(['.done', '.failed', '@eaDir', '#recycle', '.Trash-
 /** At most this many files per poll (the rest follows with the next one). */
 const PER_POLL = 50;
 /** Never watched: what is in there is no inbox, and it would be imported and removed. */
-const SYSTEM_DIRS = ['/bin', '/boot', '/dev', '/etc', '/lib', '/lib64', '/proc', '/sbin', '/sys', '/usr'];
+const SYSTEM_DIRS = process.platform === 'win32' ? [process.env.SystemRoot,process.env.ProgramFiles,process.env['ProgramFiles(x86)']].filter((p): p is string=>!!p) : ['/bin', '/boot', '/dev', '/etc', '/lib', '/lib64', '/proc', '/sbin', '/sys', '/usr'];
 
 function realPath(p: string): string {
   try {
@@ -46,7 +46,8 @@ export function watchFolderProblem(dir: string, protectedDirs: string[], program
   const target = followLinks ? realPath(dir) : path.resolve(dir);
   if (target === path.parse(target).root) return 'The root directory cannot be a watch folder';
   for (const sys of SYSTEM_DIRS) {
-    if (target === sys || target.startsWith(sys + path.sep)) return `${sys} is a system directory – use a folder of its own, e.g. /consume`;
+    const relative = path.relative(sys,target);
+    if (!relative || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative))) return `${sys} is a system directory – use a folder of its own, e.g. /consume`;
   }
   for (const p of [...new Set(protectedDirs.filter(Boolean).map(realPath))]) {
     if (target === p || target.startsWith(p + path.sep)) return `The folder is inside ${p}, which Paperless-AI uses itself – use a folder of its own, e.g. /consume`;

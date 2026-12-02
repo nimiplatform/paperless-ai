@@ -1,4 +1,4 @@
-import type { OcrModelChoice } from './ocr.js';
+
 import type { SearchKey } from './searchSyntax.js';
 import type { MatchedPromptRule } from './promptRules.js';
 
@@ -777,7 +777,7 @@ export interface OcrStatus {
   /** What reads the documents: PaddleOCR or a vision model. */
   engine: 'paddle' | 'vision';
   /** The OCR models used with the settings (PP-OCRv6 falls back to v5 for languages it cannot read). */
-  model: OcrModelChoice;
+  model: {label:string;note:string|null};
   analysis: { running: boolean; done: number; total: number; lastAt: number | null; error: string | null };
   queue: number;
   /** The file being read: a document, or (documentId null) a file sent to the OCR API server. */

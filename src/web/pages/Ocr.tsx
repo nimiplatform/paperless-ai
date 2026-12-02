@@ -221,7 +221,7 @@ function TextModal({
                 extra: <QualityBadge quality={d.originalQuality} />,
               },
               {
-                label: d.inPaperless ? t('PaddleOCR result – now saved') : t('PaddleOCR result'),
+                label: d.inPaperless ? t('OCR result – now saved') : t('OCR result'),
                 text: d.ocrText,
                 extra: <QualityBadge quality={d.ocrQuality} />,
               },
@@ -296,10 +296,10 @@ export default function OcrPage() {
         title: t('Read {n} document(s) with OCR?', { n: count }),
         message: writeBack
           ? t(
-              'PaddleOCR reads the documents and replace their text (can be reverted). Afterwards they run through the AI analysis again (title, tags, correspondent, …).',
+              'Nimi reads the documents and replaces their text (can be reverted). Afterwards they run through the AI analysis again (title, tags, correspondent, …).',
             )
           : t(
-              'PaddleOCR reads the documents. Afterwards they run through the AI analysis again (title, tags, correspondent, …).',
+              'Nimi reads the documents. Afterwards they run through the AI analysis again (title, tags, correspondent, …).',
             ),
         confirmLabel: t('Start OCR'),
       });
@@ -348,7 +348,7 @@ export default function OcrPage() {
       <PageHeader
         title="OCR"
         description={t(
-          'Find documents whose text is missing or garbled and read them again with PaddleOCR – locally, on CPU or GPU. Afterwards the AI names and tags them.',
+          'Find documents with missing or unreadable text. Read them again with Nimi and review their titles and tags.',
         )}
         actions={
           <>
@@ -421,11 +421,7 @@ export default function OcrPage() {
                 {tr('Model: {model}', { model: <b className="font-medium">{s ? s.model.label : '…'}</b> })}
                 {s?.model.note && <span className="text-warn"> ({t('fallback')})</span>}
               </span>
-              <span>
-                {tr('Device: {device}', {
-                  device: <b className="font-medium">{s?.provider ? s.provider.toUpperCase() : t('loaded on first use')}</b>,
-                })}
-              </span>
+
             </>
           )}
           <Link href="/settings?tab=ocr" className="ml-auto text-xs text-accent-text hover:underline">

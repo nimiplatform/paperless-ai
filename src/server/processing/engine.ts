@@ -93,7 +93,6 @@ export class ProcessingEngine extends EventEmitter<{ job: [documentId: number, o
   private lastError: string | null = null;
   /** The AI model was used since the queue was last empty. */
   /** Models used since the queue was last empty (null = the one of the AI settings). */
-  private readonly modelsUsed = new Set<string | null>();
   /** Rate limited by the AI provider: no new analyses before this time. */
   private cooldownUntil = 0;
   private cooldownTimer: NodeJS.Timeout | null = null;
@@ -404,24 +403,10 @@ export class ProcessingEngine extends EventEmitter<{ job: [documentId: number, o
 
   private onIdle(): void {
     this.emit('idle');
-    if (!this.modelsUsed.size) return;
-    const models = [...this.modelsUsed];
-    this.modelsUsed.clear();
-    const ai = this.ctx.cfg.ai;
-    if (ai.provider !== 'ollama' || !ai.ollama.unloadWhenIdle) return;
-    // Free the GPU memory for other applications until the next document arrives.
-    for (const model of models) void this.unloadModel(model);
+
   }
 
-  private async unloadModel(model: string | null): Promise<void> {
-    try {
-      const llm = this.ctx.llm(model);
-      await llm.unload?.();
-      log.info(`Queue is empty – unloaded ${llm.model} from Ollama`);
-    } catch (err) {
-      log.warn(`Could not unload the Ollama model: ${describeError(err)}`);
-    }
-  }
+
 
   /** Process a single document. Never throws. */
   async run(job: Job, info?: ProcessingJob): Promise<JobOutcome> {
@@ -513,7 +498,6 @@ export class ProcessingEngine extends EventEmitter<{ job: [documentId: number, o
         return 'skipped';
       }
       const processing = shaping?.processing ?? this.ctx.cfg.processing;
-      this.modelsUsed.add(shaping?.model ?? null);
       log.info(`Analyzing document ${documentId} "${doc.title}"${shaping?.source ? ` with ${shaping.prompt ? `the prompt "${shaping.prompt.name}"` : 'the system prompt'} (workflow "${shaping.source.name}")` : ''}`);
       const analysis = await analyzeContent(this.ctx, content, {
         feature: 'process',

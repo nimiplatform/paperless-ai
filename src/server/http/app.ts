@@ -88,6 +88,7 @@ declare module 'fastify' {
 export interface AppOptions {
   /** Directory with the built web UI (index.html). */
   staticDir?: string;
+  frameOrigin?: string;
 }
 
 /**
@@ -377,7 +378,7 @@ export async function buildApp(services: Services, opts: AppOptions = {}): Promi
 
   // Web UI (single page app)
   const UI_CSP =
-    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'";
+    `default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'self' ${opts.frameOrigin ?? ''}; base-uri 'self'; form-action 'self'`;
   const staticDir = opts.staticDir;
   const indexFile = staticDir ? path.join(staticDir, 'index.html') : null;
   const hasUi = Boolean(indexFile && fs.existsSync(indexFile));

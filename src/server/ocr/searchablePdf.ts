@@ -7,7 +7,7 @@
  * - Image (JPEG, PNG, TIFF, …): becomes a PDF with one page per image (JPEG data is kept as is).
  */
 import zlib from 'node:zlib';
-import { PDFDocument, PDFString, type PDFPage, type PDFRef } from 'pdf-lib';
+import { PDFDocument, PDFHexString, PDFString, type PDFPage, type PDFRef } from 'pdf-lib';
 import { ADVANCE, FONT_NAME, glyphlessFont, UNITS } from './glyphlessFont.js';
 import { isPdf } from './render.js';
 import type { LayoutLine, PageLayout } from './textLayer.js';
@@ -50,7 +50,7 @@ export async function makeSearchablePdf(file: Uint8Array, pages: PageLayout[], o
   const pdfPages = doc.getPages();
   const font = embedFont(
     doc,
-    wanted.flatMap((p) => p.lines.map((l) => l.text)),
+    [' ', ...wanted.flatMap((p) => p.lines.map((l) => l.text))],
   );
   let written = 0;
   pages.forEach((layout, i) => {
@@ -284,7 +284,7 @@ function lineRuns(line: LayoutLine, toUser: (u: number, v: number) => Point, fon
   const angle = Math.atan2(u[1], u[0]);
   const axisAngle = Math.round(angle / (Math.PI / 2)) * (Math.PI / 2);
   const skew = angle - axisAngle;
-  if (Math.abs(skew) < 1e-3 || Math.abs(skew) >= STRAIGHTEN_BELOW) {
+  if (line.readingLine !== undefined || Math.abs(skew) < 1e-3 || Math.abs(skew) >= STRAIGHTEN_BELOW) {
     const { hex, count } = font.encode(line.text);
     return count ? [{ hex, count, origin: bl, dir: u, width: length, height }] : [];
   }
@@ -317,10 +317,31 @@ function lineRuns(line: LayoutLine, toUser: (u: number, v: number) => Point, fon
 /** Lay the lines of a page over it as invisible text; false when none could be placed. */
 function addTextLayer(page: PDFPage, layout: PageLayout, font: EmbeddedFont): boolean {
   const toUser = displayToUser(page);
-  const runs = layout.lines.flatMap((line) => lineRuns(line, toUser, font));
-  if (!runs.length) return false;
   const key = page.node.newFontDictionary('OcrText', font.ref).asString();
-  const content = ['BT', '3 Tr', ...runs.map((r) => runOperators(r).replace('/FONT', key)), 'ET', ''].join('\n');
+  const operators: string[] = [];
+  let index = 0;
+  while (index < layout.lines.length) {
+    const first = layout.lines[index++];
+    const words = [first];
+    while (first.readingLine !== undefined && layout.lines[index]?.readingLine === first.readingLine) {
+      words.push(layout.lines[index++]);
+    }
+    const placed = words.map(word => ({text:word.text, runs:lineRuns(word,toUser,font)})).filter(w=>w.runs.length);
+    if (!placed.length) continue;
+    if (first.readingLine !== undefined) {
+      // Poppler can split inclined text by baseline height. ActualText supplies the complete
+      // logical line; explicit space glyphs keep MuPDF's character-to-geometry mapping aligned.
+      const text = placed.map(w=>w.text).join(' ');
+      operators.push(`/Span << /ActualText ${PDFHexString.fromText(text).toString()} >> BDC`);
+    }
+    for (const [position, word] of placed.entries()) {
+      if (position) operators.push(`<${font.encode(' ').hex}> Tj`);
+      operators.push(...word.runs.map(r=>runOperators(r).replace('/FONT',key)));
+    }
+    if (first.readingLine !== undefined) operators.push('EMC');
+  }
+  if (!operators.length) return false;
+  const content = ['BT','3 Tr',...operators,'ET',''].join('\n');
   page.node.addContentStream(page.doc.context.register(compressed(page.doc, Buffer.from(content, 'latin1'))));
   return true;
 }

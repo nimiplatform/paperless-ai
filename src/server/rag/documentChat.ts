@@ -6,7 +6,7 @@
 import type { AccessScope } from '../access/scope.js';
 import type { ChatStreamEvent, ChatTurn } from '../../shared/api.js';
 import type { AppContext } from '../context.js';
-import { contextBudget } from '../ai/factory.js';
+
 import { estimateTokens, normalizeContent, truncateToTokens } from '../ai/tokens.js';
 import type { ChatMessage, Usage } from '../ai/types.js';
 import { datePart } from '../processing/dates.js';
@@ -44,12 +44,12 @@ export async function* documentChat(
   scope?: AccessScope,
 ): AsyncGenerator<ChatStreamEvent> {
   const cfg = ctx.cfg;
-  const llm = ctx.llm();
+  const llm = await ctx.llm();
   const doc = await ctx.backend(scope).getDocument(documentId);
   const meta = ctx.metadata(doc.library_id ?? null);
   await meta.snapshot();
   const content = normalizeContent(doc.content ?? '');
-  const contextWindow = contextBudget(cfg.ai);
+  const contextWindow = llm.contextWindow;
   const maxAnswer = Math.min(Math.max(cfg.ai.responseTokens, 1500), Math.floor(contextWindow / 4));
 
   const historyMsgs: ChatMessage[] = [];

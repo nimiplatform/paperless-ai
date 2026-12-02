@@ -1,10 +1,8 @@
 import type { ConnectionTestResult } from '../../shared/api.js';
 import type { AppContext } from '../context.js';
-import { configSchema, SECRET_MASK, type AppConfig, type DeepPartial } from '../config/schema.js';
-import { deepMerge, getPath, isPlainObject } from '../config/store.js';
+import { SECRET_MASK, type AppConfig, type DeepPartial } from '../config/schema.js';
+import { isPlainObject } from '../config/store.js';
 import { normalizePaperlessUrl } from '../config/legacy.js';
-import { ANTHROPIC_BASE } from '../ai/anthropic.js';
-import { createLlmClient } from '../ai/factory.js';
 import { PaperlessClient } from '../paperless/client.js';
 import { describeError } from '../util/http.js';
 import { trimEnd } from '../util/trim.js';
@@ -98,45 +96,13 @@ export async function testAiConnection(
   /** trusted: a logged-in user runs the test (see storedPaperlessToken). */
   opts: { modelsOnly?: boolean; trusted?: boolean } = {},
 ): Promise<ConnectionTestResult> {
-  let merged: AppConfig['ai'];
   try {
-    merged = configSchema.shape.ai.parse(deepMerge(structuredClone(ctx.cfg.ai), withoutMaskedSecrets(ai)));
+    const client = await ctx.llm();
+    const models = await client.listModels(AbortSignal.timeout(20_000));
+    if (opts.modelsOnly) return { ok: true, message: 'Configured Nimi text routes', details: { models } };
+    await client.complete([{ role: 'user', content: 'Reply with OK.' }], { maxTokens: 16, timeoutMs: 60_000 });
+    return { ok: true, message: 'Nimi completed a text generation request', details: { provider: 'nimi', models } };
   } catch (err) {
-    return { ok: false, message: `Invalid AI settings: ${describeError(err)}` };
-  }
-  if (opts.trusted === false) {
-    // Stored keys stay bound to their endpoint (see storedPaperlessToken).
-    const stored = ctx.cfg.ai;
-    const own = withoutMaskedSecrets(ai) as DeepPartial<AppConfig['ai']>;
-    if (!own.custom?.apiKey && !sameServer(merged.custom.baseUrl, stored.custom.baseUrl)) merged.custom.apiKey = '';
-    if (!own.azure?.apiKey && !sameServer(merged.azure.endpoint, stored.azure.endpoint)) merged.azure.apiKey = '';
-    if (
-      !own.anthropic?.apiKey &&
-      !sameServer(merged.anthropic.baseUrl || ANTHROPIC_BASE, stored.anthropic.baseUrl || ANTHROPIC_BASE)
-    ) {
-      merged.anthropic.apiKey = '';
-    }
-  }
-  try {
-    const client = createLlmClient(merged);
-    let models: string[] = [];
-    try {
-      models = await client.listModels(AbortSignal.timeout(20_000));
-    } catch (err) {
-      if (opts.modelsOnly) return { ok: false, message: describeError(err), details: { models: [] } };
-    }
-    if (opts.modelsOnly) return { ok: true, message: `${models.length} models available`, details: { models } };
-    await client.ping(AbortSignal.timeout(60_000));
-    if (merged.provider !== 'ollama') {
-      // A tiny completion verifies key, model name and quota (costs a handful of tokens).
-      await client.complete([{ role: 'user', content: 'Reply with "OK".' }], { maxTokens: 16, timeoutMs: 60_000 });
-    }
-    return {
-      ok: true,
-      message: `Connected to ${merged.provider} – model "${client.model}" is available`,
-      details: { provider: merged.provider, model: client.model, models },
-    };
-  } catch (err) {
-    return { ok: false, message: describeError(err), details: { provider: getPath(merged, 'provider') } };
+    return { ok: false, message: describeError(err), details: { provider: 'nimi' } };
   }
 }

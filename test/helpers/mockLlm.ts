@@ -122,6 +122,7 @@ export interface MockLlmOptions {
 }
 
 export class MockLlm {
+  spaceId = 'archive-test-space';
   readonly requests: CapturedLlmRequest[] = [];
   handler: ChatHandler = () => JSON.stringify({ title: 'Mock title', correspondent: '', tags: [], document_type: '', document_date: '', language: 'en' });
   opts: MockLlmOptions;
@@ -168,11 +169,11 @@ export class MockLlm {
   }
 
   chatRequests(): CapturedLlmRequest[] {
-    return this.requests.filter((r) => r.path.endsWith('/chat/completions') || r.path === '/api/chat' || r.path.endsWith('/v1/messages'));
+    return this.requests.filter((r) => r.path === 'nimi/text.generate' || r.path.endsWith('/chat/completions') || r.path === '/api/chat' || r.path.endsWith('/v1/messages'));
   }
 
   embeddingRequests(): CapturedLlmRequest[] {
-    return this.requests.filter((r) => r.path.endsWith('/embeddings') || r.path === '/api/embed');
+    return this.requests.filter((r) => r.path === 'nimi/text.embed' || r.path.endsWith('/embeddings') || r.path === '/api/embed');
   }
 
   clearRequests(): void {

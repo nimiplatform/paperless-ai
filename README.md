@@ -7,11 +7,25 @@
 
 **Paperless-AI** analyzes your documents and fills in title, tags, correspondent, document type, date and custom fields – and lets you **ask questions about your whole archive** in natural language, with answers that cite their sources. It works as an extension of [Paperless-ngx](https://github.com/paperless-ngx/paperless-ngx) (2.x and 3.x) or **on its own** with the built-in archive.
 
-AI providers: OpenAI, Anthropic (Claude), **Ollama (fully local)**, Azure OpenAI and every OpenAI-compatible API (DeepSeek, OpenRouter, LiteLLM, vLLM, LM Studio, Gemini, …).
+In the Nimi edition, select text, embedding and OCR routes in **Model settings**. The archive retains its own accounts and library permissions.
 
 > 💡 “When did I sign my rental agreement?” · “What was the amount of the last electricity bill?” · “Which documents mention my health insurance?”
 
 ![Dashboard](docs/screenshots/dashboard.png)
+
+## Nimi development
+
+This fork starts from [Clusterzx's Paperless-AI 4.8.2](https://github.com/clusterzx/paperless-ai/commit/71256cb1e19151b34855c8f8db896ee802714c39). Use `pnpm dev` with a signed-in Nimi Home in developer mode. If a development registration already owns your archive, list the current selectors with `pnpm dev -- --list-registrations` and reopen it with `pnpm dev -- --resume <selector>`. The built-in archive and an external Paperless-ngx instance can be tested in separate registrations. Each registration reuses its own SQLite databases, original documents, archive account and loopback browser origin. The Paperless-ngx token is stored in the local archive configuration.
+
+### Verified desktop development configuration
+
+On Windows x64, `4.8.3-nimi.1` was tested with Node 24.22.3, pnpm 10.34.7, Vite 8.3.8, Electron 45.4.1, App Tools 0.16.0-rc.36 and Nimi Coding 0.7.1. The frozen development lock uses complete package archives in `.nimi/local/packages`. The SDK is 0.24.0-rc.18.paperless.b2fe93573. Kit and its Windows native package are 0.24.0-rc.31.paperless.b2fe93573. The source Home supplies its matching supervised development carrier. The Runtime includes the directed OCR result, CPU profile verification and protected document Job projection from Nimi commits `b2fe93573`, `066cb208e` and `d6a7301c7`.
+
+The real desktop journeys covered importing text and a tilted scan, reviewing classification, asking about one document, hybrid search with citations, opening a saved conversation after restarting the same registration and downloading a searchable PDF. A disposable Paperless-ngx 3.5.1 instance also exercised upload, preview before save, metadata writeback, history undo and a manual tagging workflow. Its parser retained the invoice amount and payment date from the exported OCR layer.
+
+`pnpm run check` runs the server, renderer and Electron type checks, lint and the App Tools test entry. The optional integration tests used Poppler's `pdftotext`, `PAI_AZURE_SDK_PYTHON` pointing to Python with the Document Intelligence client installed, and `PAI_OFFICE_TEST=1` with `PAI_OFFICE_TARBALL` pointing to the pinned LibreOffice WASM package. Real model results above were observed in the supervised App. Installation and Hosted Web acceptance are a separate stage.
+
+The upstream project's features are described below.
 
 ## 🚀 Features
 
@@ -29,7 +43,9 @@ AI providers: OpenAI, Anthropic (Claude), **Ollama (fully local)**, Azure OpenAI
 | --- | --- |
 | ![Ask your archive](docs/screenshots/ask.png) | ![Manual review](docs/screenshots/review.png) |
 
-## 🐳 Quick start
+## Upstream Docker edition
+
+The following instructions describe the original Clusterzx image. For the Nimi edition, use the desktop or Web commands above.
 
 ```yaml
 # docker-compose.yml

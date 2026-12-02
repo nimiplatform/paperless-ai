@@ -19,15 +19,10 @@ const log = logger.child({ module: 'setup' });
 /** Credentials of other services (not the secrets Paperless-AI makes for itself, like the JWT secret). */
 const CREDENTIAL_PATHS = [
   'paperless.token',
-  'ai.openai.apiKey',
-  'ai.anthropic.apiKey',
-  'ai.custom.apiKey',
-  'ai.azure.apiKey',
   'auth.oidc.clientSecret',
   'notifications.smtp.password',
   'archive.builtin.mailOAuth.microsoft.clientSecret',
   'archive.builtin.mailOAuth.google.clientSecret',
-  'ocr.vision.apiKey',
 ] as const;
 
 /** No 0/O, 1/I/L: the code is read from a log and typed in. */

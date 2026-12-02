@@ -27,3 +27,10 @@ e2e/.auth/
 !.vscode/extensions.json
 *.local.*
 .local/
+
+.nimi/local/
+dist-electron-package/
+dist-web/
+dist-electron/
+
+/nimi-web-*.zip

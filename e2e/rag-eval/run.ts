@@ -1,8 +1,10 @@
+import { MockLlm } from '../../test/helpers/mockLlm.js';
+import { testArchiveSession } from '../../test/helpers/nimiSession.js';
 /**
  * Retrieval quality evaluation of "Ask your archive".
  *
  *   npx tsx e2e/rag-eval/run.ts                    # keyword + local embeddings + 3.x baseline
- *   OLLAMA_URL=http://127.0.0.1:11434 npx tsx e2e/rag-eval/run.ts   # additionally Ollama embeddings
+ *   Hybrid retrieval uses fixture embeddings. Real Nimi model acceptance runs in the desktop app.
  *
  * Compares the new hybrid retrieval with an emulation of the retrieval of
  * Paperless-AI 3.x (one embedding of the first ~100 words per document with
@@ -70,12 +72,12 @@ function score(name: string, ranked: number[][], ms: number): Metrics {
 
 async function evalNew(name: string, rag: DeepPartial<AppConfig['rag']>, ai: DeepPartial<AppConfig['ai']> = {}, expand = false): Promise<Metrics> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pai-eval-'));
-  fs.symlinkSync(modelCache, path.join(dataDir, 'models'));
-  const ctx = new AppContext({ dataDir, env: {} });
+
+  const ctx = new AppContext({ dataDir, env: {}, nimi:testArchiveSession(new MockLlm()) });
   ctx.config.update({
     setupCompleted: true,
     paperless: { url: paperless.url, token: 'eval' },
-    ai: { provider: 'custom', custom: { baseUrl: 'http://127.0.0.1:9/v1', model: 'unused' }, ...ai },
+    ai: {provider:'nimi', ...ai},
     rag: { enabled: true, ...rag },
   });
   const service = new RagService(ctx);
@@ -164,32 +166,7 @@ const results: Metrics[] = [];
 const legacy = await evalLegacy();
 if (legacy) results.push(legacy);
 results.push(await evalNew('4.0 keyword only (BM25)', { embeddingProvider: 'none' }));
-results.push(await evalNew('4.0 hybrid, local multilingual-e5-small', { embeddingProvider: 'local' }));
-if (process.env.OLLAMA_URL) {
-  results.push(
-    await evalNew('4.0 hybrid, Ollama nomic-embed-text', { embeddingProvider: 'ollama', embeddingModel: 'nomic-embed-text' }, {
-      provider: 'ollama',
-      ollama: { url: process.env.OLLAMA_URL, model: 'unused' },
-    }),
-  );
-  const llmModel = process.env.OLLAMA_LLM ?? 'qwen2.5:3b';
-  results.push(
-    await evalNew(
-      `4.0 hybrid, local e5 + smart terms (${llmModel})`,
-      { embeddingProvider: 'local' },
-      { provider: 'ollama', ollama: { url: process.env.OLLAMA_URL, model: llmModel } },
-      true,
-    ),
-  );
-  if (process.env.OLLAMA_EXTRA_MODEL) {
-    results.push(
-      await evalNew(`4.0 hybrid, Ollama ${process.env.OLLAMA_EXTRA_MODEL}`, { embeddingProvider: 'ollama', embeddingModel: process.env.OLLAMA_EXTRA_MODEL }, {
-        provider: 'ollama',
-        ollama: { url: process.env.OLLAMA_URL, model: 'unused' },
-      }),
-    );
-  }
-}
+results.push(await evalNew('4.8 hybrid retrieval (fixture embeddings)',{embeddingProvider:'nimi'}));
 await paperless.close();
 
 const pct = (x: number) => `${(x * 100).toFixed(0)}%`.padStart(5);

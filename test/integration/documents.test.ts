@@ -36,8 +36,8 @@ describe('manual review', () => {
         custom_fields: [],
       },
       usage: { promptTokens: 100, completionTokens: 20, totalTokens: 120 },
-      model: 'test-model',
-      provider: 'custom',
+      model: 'Fixture text',
+      provider: 'nimi',
       truncated: false,
     });
     expect(h.paperless.patches()).toHaveLength(0);

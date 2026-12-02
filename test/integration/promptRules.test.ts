@@ -50,12 +50,12 @@ async function setup(rules: (ids: { teaching: number; household: number }) => Pr
 /** The system prompt and JSON schema the AI got for each document. */
 function requestsByDocument(hh: Harness) {
   return hh.llm.chatRequests().map((r) => {
-    const body = r.body as { model: string; messages: { role: string; content: string }[]; response_format?: { json_schema?: { schema?: { properties?: Record<string, unknown> } } } };
+    const body = r.body as { model: string; messages: { role: string; content: string }[]; responseFormat?: { schema?: { properties?: Record<string, unknown> } } };
     return {
       model: body.model,
       system: body.messages.find((m) => m.role === 'system')?.content ?? '',
       user: body.messages.find((m) => m.role === 'user')?.content ?? '',
-      properties: Object.keys(body.response_format?.json_schema?.schema?.properties ?? {}),
+      properties: Object.keys(body.responseFormat?.schema?.properties ?? {}),
     };
   });
 }
@@ -111,7 +111,7 @@ describe('prompt rules', () => {
     expect(school.system).toContain('Subject');
     expect(school.system).not.toContain('Amount');
     expect(home.system.startsWith(HOUSEHOLD)).toBe(true);
-    expect(home.model).toBe('test-model');
+    expect(home.model).toBe('Fixture text');
     expect(home.properties).toContain('correspondent');
 
     // Only the settings of the rule were applied to the worksheet
@@ -239,7 +239,7 @@ describe('prompt rules', () => {
     const saved = await put([rule]);
     expect(saved.statusCode).toBe(200);
     const info = await get();
-    expect(info).toMatchObject({ locked: null, storagePaths: ['Schule'], owners: ['lehrerin'], customFields: ['Amount', 'Subject', 'Grade'], model: 'test-model' });
+    expect(info).toMatchObject({ locked: null, storagePaths: ['Schule'], owners: ['lehrerin'], customFields: ['Amount', 'Subject', 'Grade'], model: 'Fixture text' });
     expect(info.rules).toMatchObject([{ name: 'School', enabled: true, promptId: ids.teaching, promptName: 'Teaching material', problem: null, overrides: { functions: { correspondent: false }, customFields: null, model: '' } }]);
 
     // A prompt used by a rule cannot be deleted

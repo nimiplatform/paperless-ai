@@ -19,10 +19,9 @@ import type { DocumentBackend } from './backend/types.js';
 import { BackendView } from './backend/view.js';
 import { SYSTEM_SCOPE, type AccessScope } from './access/scope.js';
 import { DocumentEvents } from './events.js';
-import { activeModel, aiConfigProblem, createLlmClient, withModel } from './ai/factory.js';
+import { NimiLlmClient, type ArchiveSession } from './ai/nimi.js';
 import type { CompletionResult, LlmClient, Usage } from './ai/types.js';
 import { logger } from './logger.js';
-import { retirementOf } from '../shared/aiModels.js';
 
 /**
  * The version of Paperless-AI. Kept in package.json only (`npm version x.y.z --no-git-tag-version`),
@@ -42,6 +41,7 @@ export interface ContextOptions {
   env?: Record<string, string | undefined>;
   /** Use an in-memory database (tests). */
   memoryDb?: boolean;
+  nimi?: ArchiveSession;
 }
 
 export class AppContext {
@@ -57,11 +57,8 @@ export class AppContext {
   readonly events = new DocumentEvents();
   private backendCache: { key: string; backend: DocumentBackend; metadata: Map<string, MetadataCache> } | null = null;
   private paperlessClientCache: { key: string; client: PaperlessClient } | null = null;
-  private llmCache: { key: string; client: LlmClient } | null = null;
-  /** Clients for other models of the provider (prompt rules), by model. */
-  private readonly modelClients = new Map<string, { key: string; client: LlmClient }>();
-
-  constructor(opts: ContextOptions) {
+  constructor(private readonly options: ContextOptions) {
+    const opts = options;
     this.dataDir = opts.dataDir;
     this.config = ConfigStore.load(opts.dataDir, opts.env ?? process.env);
     this.config.ensureSecrets();
@@ -71,7 +68,6 @@ export class AppContext {
     this.repos = createRepos(this.db);
     if (!opts.memoryDb) importLegacyDatabase(this.db, path.join(opts.dataDir, 'documents.db'));
     this.config.on('change', (next, prev) => this.onConfigChange(next, prev));
-    warnRetiringModel(this.cfg);
     // Prompt rules of older versions (in config.json) are workflows now.
     moveConfigRulesToWorkflows(this);
   }
@@ -87,11 +83,6 @@ export class AppContext {
       const old = this.backendCache.backend;
       this.backendCache = null;
       void old.close?.().catch((err: unknown) => logger.warn({ err }, 'Closing the previous archive backend failed'));
-    }
-    if (JSON.stringify(next.ai) !== JSON.stringify(prev.ai)) {
-      this.llmCache = null;
-      this.modelClients.clear();
-      warnRetiringModel(next);
     }
     logger.child({ module: 'config' }).info('Configuration updated');
   }
@@ -112,7 +103,7 @@ export class AppContext {
 
   /** Setup finished and both the archive and the AI provider are configured. */
   isConfigured(): boolean {
-    return this.cfg.setupCompleted && this.archiveConfigured() && aiConfigProblem(this.cfg.ai) === null;
+    return this.cfg.setupCompleted && this.archiveConfigured();
   }
 
   needsSetup(): boolean {
@@ -192,32 +183,20 @@ export class AppContext {
   }
 
   /** The AI client – with another model of the configured provider, if given (prompt rules). */
-  llm(model?: string | null): LlmClient {
-    if (model && model !== activeModel(this.cfg.ai)) {
-      const ai = withModel(this.cfg.ai, model);
-      const key = JSON.stringify(ai);
-      let entry = this.modelClients.get(model);
-      if (entry?.key !== key) {
-        const problem = aiConfigProblem(ai);
-        if (problem) throw new NotConfiguredError(problem);
-        if (this.modelClients.size >= 16) this.modelClients.clear();
-        entry = { key, client: createLlmClient(ai) };
-        this.modelClients.set(model, entry);
-      }
-      return entry.client;
-    }
-    const key = JSON.stringify(this.cfg.ai);
-    if (this.llmCache?.key !== key) {
-      const problem = aiConfigProblem(this.cfg.ai);
-      if (problem) throw new NotConfiguredError(problem);
-      this.llmCache = { key, client: createLlmClient(this.cfg.ai) };
-    }
-    return this.llmCache.client;
+  get nimi(): ArchiveSession {
+    if (!this.options.nimi) throw new NotConfiguredError('Open this archive from Nimi Home to use AI');
+    this.options.nimi.signal.throwIfAborted();
+    return this.options.nimi;
   }
 
-  aiInfo(): { provider: string; model: string } {
-    return { provider: this.cfg.ai.provider, model: activeModel(this.cfg.ai) };
+  async llm(model?: string | null): Promise<LlmClient> {
+    const session = this.nimi;
+    const snapshot = await session.services.aiConfig.get(model ? {configRef:model} : undefined);
+    session.signal.throwIfAborted();
+    return new NimiLlmClient(session, this.cfg.ai.tokenLimit, this.cfg.ai.timeoutSeconds * 1000, snapshot, model || undefined);
   }
+
+  async aiInfo() { const {provider,model}=await this.llm();return {provider,model}; }
 
   /** Browser-facing link to a document (Paperless-ngx UI or the document page of the built-in archive). */
   documentLink(id: number): string {
@@ -229,7 +208,7 @@ export class AppContext {
       this.repos.usage.add({
         feature,
         documentId,
-        provider: this.cfg.ai.provider,
+        provider: 'nimi',
         model: result.model,
         promptTokens: result.usage.promptTokens,
         completionTokens: result.usage.completionTokens,
@@ -256,17 +235,4 @@ export class AppContext {
       /* already closed */
     }
   }
-}
-
-/** A configured model its provider shuts down (or has shut down): said in the log at start and when changed. */
-export function warnRetiringModel(cfg: AppConfig): void {
-  const ai = cfg.ai;
-  const model = ai.provider === 'openai' ? ai.openai.model : ai.provider === 'custom' ? ai.custom.model : '';
-  const r = model ? retirementOf(model) : null;
-  if (!r) return;
-  logger
-    .child({ module: 'ai' })
-    .warn(
-      `The AI model ${model} ${r.retired ? 'was shut down' : 'is shut down'} by OpenAI on ${r.date}${r.retired ? ' – requests to it fail' : ''}. Choose another one in Settings → AI provider (recommended replacement: ${r.replacement}).`,
-    );
 }

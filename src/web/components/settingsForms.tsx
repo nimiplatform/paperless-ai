@@ -1,27 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Bot, Cloud, Cpu, KeyRound, Plug, Plus, Server, Sparkle, Trash2, Wand2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, KeyRound, Plug, Plus, Trash2, Wand2 } from 'lucide-react';
 import type { AppConfig } from '../../server/config/schema';
 import type { ConnectionTestResult } from '@shared/api';
-import {
-  effectiveOcrModel,
-  OCR_LANGUAGES,
-  OCR_MODEL_SIZES,
-  OCR_QUALITY,
-  OCR_QUALITY_PRESETS,
-  OCR_RELEASE,
-  type OcrLanguage,
-  type OcrModelSize,
-  type OcrQuality,
-  type OcrRelease,
-} from '@shared/ocr';
+import { type OcrQuality } from '@shared/ocr';
 import { buildWizardPrompt } from '@shared/promptWizard';
-import { retirementOf } from '@shared/aiModels';
 import { autoEmbeddingPrompts, DEFAULT_EMBEDDING_MODELS, promptTemplate } from '@shared/embeddingPrompts';
 import type { RagStatus } from '@shared/api';
 import { errorMessage, get, post } from '../lib/api';
 import { useAsync } from '../lib/hooks';
 import { getIn, SECRET_MASK, type Setter } from '../lib/draft';
-import { cn, formatDate } from '../lib/format';
+import { cn } from '../lib/format';
 import { t, tr } from '../lib/i18n';
 import { Link } from 'wouter';
 import {
@@ -41,38 +29,7 @@ import {
 } from './ui';
 
 /** The OCR options of src/shared/ocr.ts in the language of the interface (same English texts). */
-const OCR_LANGUAGE_TEXT: Record<OcrLanguage, string> = {
-  latin: t('Latin script – German, English, French, Spanish, Italian, Dutch, Polish, … (30+ languages)'),
-  en: t('English only'),
-  multi: t('Chinese, English, Japanese'),
-  cyrillic: t('Cyrillic – Russian, Bulgarian, Serbian, …'),
-  eslav: t('East Slavic – Russian, Ukrainian, Belarusian'),
-  greek: t('Greek'),
-  arabic: t('Arabic script'),
-  devanagari: t('Devanagari – Hindi, Marathi, Nepali, …'),
-  korean: t('Korean'),
-  thai: t('Thai'),
-  tamil: t('Tamil'),
-  telugu: t('Telugu'),
-};
 const OCR_QUALITY_NAME: Record<OcrQuality, string> = { fast: t('Fast'), balanced: t('Balanced'), accurate: t('Accurate') };
-const OCR_QUALITY_TEXT: Record<OcrQuality, string> = {
-  fast: t('Fast – good for clean scans and large print'),
-  balanced: t('Balanced – recommended'),
-  accurate: t('Accurate – small print and difficult scans (larger model, slow on CPU)'),
-};
-const OCR_MODEL_SIZE_NAME: Record<OcrModelSize, string> = { tiny: t('Tiny'), small: t('Small'), medium: t('Medium') };
-const OCR_MODEL_SIZE_TEXT: Record<OcrModelSize, string> = {
-  tiny: t('Tiny – fastest, least memory (6 MB download, no Japanese)'),
-  small: t('Small – recommended (31 MB download)'),
-  medium: t('Medium – most accurate, slow on the CPU (139 MB download)'),
-};
-const OCR_RELEASE_TEXT: Record<OcrRelease, string> = {
-  auto: t('Automatic – GPU: after each document'),
-  document: t('After each document'),
-  idle: t('After 10 idle minutes'),
-};
-
 export type Config = AppConfig;
 export type Locked = Record<string, string>;
 /** Which endpoints to use for connection tests (wizard before login vs. settings). */
@@ -236,335 +193,11 @@ export function ConnectionSection({ draft, set, locked, apiBase }: SectionProps 
   );
 }
 
-// ------------------------------------------------------------------ AI provider
+export function modelOf(_ai: Config['ai']): string { return 'Nimi'; }
 
-const PROVIDERS: { id: Config['ai']['provider']; label: string; description: string; icon: ReactNode }[] = [
-  { id: 'openai', label: 'OpenAI', description: t('GPT models via api.openai.com'), icon: <Bot className="size-5" /> },
-  {
-    id: 'anthropic',
-    label: 'Anthropic',
-    description: t('Claude models via api.anthropic.com'),
-    icon: <Sparkle className="size-5" />,
-  },
-  { id: 'ollama', label: 'Ollama', description: t('Local models, fully private'), icon: <Cpu className="size-5" /> },
-  {
-    id: 'custom',
-    label: t('OpenAI-compatible'),
-    description: 'DeepSeek, OpenRouter, LiteLLM, vLLM, Gemini, LM Studio …',
-    icon: <Server className="size-5" />,
-  },
-  { id: 'azure', label: 'Azure OpenAI', description: t('Deployments in Azure'), icon: <Cloud className="size-5" /> },
-];
-
-// No fixed model lists (they age within months): the suggestions are the models of the account,
-// loaded when the section opens.
-
-const MODEL_PATHS: Record<Config['ai']['provider'], string> = {
-  openai: 'ai.openai.model',
-  anthropic: 'ai.anthropic.model',
-  ollama: 'ai.ollama.model',
-  custom: 'ai.custom.model',
-  azure: 'ai.azure.deployment',
-};
-
-/** The configured model (Azure: the deployment) of the selected provider. */
-export function modelOf(ai: Config['ai']): string {
-  return String(getIn({ ai }, MODEL_PATHS[ai.provider]) ?? '');
-}
-
-function extraBodyError(value: string): string | null {
-  if (!value.trim()) return null;
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? null : t('Must be a JSON object');
-  } catch {
-    return t('Invalid JSON');
-  }
-}
-
-export function AiSection({ draft, set, locked, apiBase }: SectionProps & { apiBase: ApiBase }) {
-  const test = useTest();
-  const [models, setModels] = useState<string[]>([]);
-  const [loadingModels, setLoadingModels] = useState(false);
-  const [modelError, setModelError] = useState<string | null>(null);
-  const provider = draft.ai.provider;
-  const modelPath = MODEL_PATHS[provider];
-
-  /** The models of the account; `quiet` (when the section opens): no error shown, no spinner. */
-  const loadModels = async (quiet = false) => {
-    if (!quiet) setLoadingModels(true);
-    setModelError(null);
-    try {
-      const res = await post<{ models: string[]; error?: string }>(`/api/${apiBase}/models`, { ai: draft.ai });
-      setModels(res.models);
-      if (quiet) return;
-      if (res.error) setModelError(res.error);
-      else if (!res.models.length) setModelError(t('The provider returned no models'));
-    } catch (err) {
-      if (!quiet) setModelError(errorMessage(err));
-    } finally {
-      if (!quiet) setLoadingModels(false);
-    }
-  };
-  // Current suggestions without a click (a stored key or a reachable Ollama is enough).
-  useEffect(() => {
-    setModels([]);
-    if (provider !== 'azure') void loadModels(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [provider]);
-  const retirement = provider === 'openai' || provider === 'custom' ? retirementOf(modelOf(draft.ai)) : null;
-
-  const suggestions = models;
-  const modelInput = (label: string, placeholder: string, hint?: ReactNode) => (
-    <Field label={label} locked={locked[modelPath]} hint={modelError ? <span className="text-danger">{modelError}</span> : hint}>
-      <div className="flex gap-2">
-        <Input list="model-suggestions" placeholder={placeholder} {...bind(draft, set, locked, modelPath)} />
-        {provider !== 'azure' && (
-          <Button onClick={() => void loadModels()} loading={loadingModels} title={t('Load the models offered by the provider')}>
-            {t('Load')}
-          </Button>
-        )}
-      </div>
-      <datalist id="model-suggestions">
-        {suggestions.map((m) => (
-          <option key={m} value={m} />
-        ))}
-      </datalist>
-      {retirement && (
-        <Alert
-          tone={retirement.retired ? 'danger' : 'warn'}
-          className="mt-2"
-          action={
-            !locked[modelPath] && (
-              <Button size="sm" onClick={() => set(modelPath, retirement.replacement)}>
-                {t('Use {model}', { model: retirement.replacement })}
-              </Button>
-            )
-          }
-        >
-          {retirement.retired
-            ? t('OpenAI shut {model} down on {date} – requests to it fail. Its recommended replacement is {replacement}.', {
-                model: retirement.model,
-                date: formatDate(retirement.date),
-                replacement: retirement.replacement,
-              })
-            : t('OpenAI shuts {model} down on {date}. Its recommended replacement is {replacement}.', {
-                model: retirement.model,
-                date: formatDate(retirement.date),
-                replacement: retirement.replacement,
-              })}
-        </Alert>
-      )}
-    </Field>
-  );
-
-  return (
-    <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5" role="radiogroup" aria-label={t('AI provider')}>
-        {PROVIDERS.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            role="radio"
-            aria-checked={provider === p.id}
-            disabled={Boolean(locked['ai.provider'])}
-            onClick={() => {
-              set('ai.provider', p.id);
-              setModels([]);
-              test.clear();
-            }}
-            className={cn(
-              'flex items-start gap-3 rounded-xl border p-3.5 text-left transition disabled:cursor-not-allowed',
-              provider === p.id
-                ? 'border-accent bg-accent-soft/60 ring-4 ring-accent/15'
-                : 'border-border bg-surface hover:border-border-strong',
-            )}
-          >
-            <span className={cn('mt-0.5', provider === p.id ? 'text-accent' : 'text-faint')}>{p.icon}</span>
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold text-fg">{p.label}</span>
-              <span className="mt-0.5 block text-xs text-muted">{p.description}</span>
-            </span>
-          </button>
-        ))}
-      </div>
-      {locked['ai.provider'] && <Badge tone="warn">{t('Provider set by {name}', { name: locked['ai.provider'] })}</Badge>}
-
-      <FormGrid>
-        {provider === 'openai' && (
-          <>
-            <Field label={t('API key')} locked={locked['ai.openai.apiKey']}>
-              <SecretInput
-                value={draft.ai.openai.apiKey}
-                onChange={(v) => set('ai.openai.apiKey', v)}
-                disabled={Boolean(locked['ai.openai.apiKey'])}
-                placeholder="sk-…"
-              />
-            </Field>
-            {modelInput(
-              t('Model'),
-              'gpt-6-luna',
-              t(
-                'A small, fast model is enough for document analysis – the suggestions are the models of your account. Reasoning models run with low reasoning effort.',
-              ),
-            )}
-          </>
-        )}
-        {provider === 'anthropic' && (
-          <>
-            <Field label={t('API key')} locked={locked['ai.anthropic.apiKey']} hint={t('console.anthropic.com → API keys')}>
-              <SecretInput
-                value={draft.ai.anthropic.apiKey}
-                onChange={(v) => set('ai.anthropic.apiKey', v)}
-                disabled={Boolean(locked['ai.anthropic.apiKey'])}
-                placeholder="sk-ant-…"
-              />
-            </Field>
-            {modelInput(
-              t('Model'),
-              'claude-haiku-5-5',
-              t(
-                'Haiku is fast and inexpensive for document analysis; Sonnet and Opus are more thorough for difficult documents – the suggestions are the current models.',
-              ),
-            )}
-            <Field
-              label={t('Base URL (optional)')}
-              locked={locked['ai.anthropic.baseUrl']}
-              hint={t('Only for an API gateway or proxy – leave empty for api.anthropic.com.')}
-            >
-              <Input placeholder="https://api.anthropic.com" {...bind(draft, set, locked, 'ai.anthropic.baseUrl')} />
-            </Field>
-          </>
-        )}
-        {provider === 'ollama' && (
-          <>
-            <Field
-              label={t('Ollama URL')}
-              locked={locked['ai.ollama.url']}
-              hint={t('From Docker use e.g. http://host.docker.internal:11434')}
-            >
-              <Input placeholder="http://localhost:11434" {...bind(draft, set, locked, 'ai.ollama.url')} />
-            </Field>
-            {modelInput(
-              t('Model'),
-              'llama3.2',
-              t('Models with JSON / structured output support work best – the suggestions are the models installed in Ollama.'),
-            )}
-            <Field
-              label={t('Context size (num_ctx)')}
-              locked={locked['ai.ollama.contextSize']}
-              hint={t(
-                'Tokens for prompt, thinking and answer. A fixed size keeps the model loaded – Ollama reloads it whenever num_ctx changes. 0 = sized per document. Larger sizes need more (V)RAM.',
-              )}
-            >
-              <NumberInput min={0} step={1024} {...bindNumber(draft, set, locked, 'ai.ollama.contextSize')} />
-            </Field>
-            <Field
-              label={t('Thinking')}
-              locked={locked['ai.ollama.think']}
-              hint={t(
-                'For thinking models (qwen3, gpt-oss, deepseek-r1 …). Off is much faster and gives non-thinking models the whole context window.',
-              )}
-            >
-              <Select
-                value={draft.ai.ollama.think}
-                disabled={Boolean(locked['ai.ollama.think'])}
-                onChange={(e) => set('ai.ollama.think', e.target.value)}
-              >
-                <option value="auto">{t('Model default')}</option>
-                <option value="off">{t('Off')}</option>
-                <option value="on">{t('On')}</option>
-                <option value="low">{t('Low (gpt-oss)')}</option>
-                <option value="medium">{t('Medium (gpt-oss)')}</option>
-                <option value="high">{t('High (gpt-oss)')}</option>
-              </Select>
-            </Field>
-            <Field
-              label={t('Keep model loaded (optional)')}
-              locked={locked['ai.ollama.keepAlive']}
-              hint={t('Ollama keep_alive, e.g. "5m", "1h" or "0" to unload right after each request.')}
-            >
-              <Input placeholder={t('Ollama default')} {...bind(draft, set, locked, 'ai.ollama.keepAlive')} />
-            </Field>
-            <div className="sm:col-span-2">
-              <Switch
-                label={t('Unload the model when the queue is empty')}
-                checked={draft.ai.ollama.unloadWhenIdle}
-                locked={locked['ai.ollama.unloadWhenIdle']}
-                onChange={(v) => set('ai.ollama.unloadWhenIdle', v)}
-              />
-            </div>
-          </>
-        )}
-        {provider === 'custom' && (
-          <>
-            <Field
-              label={t('Base URL')}
-              locked={locked['ai.custom.baseUrl']}
-              hint={t(
-                'OpenAI-compatible endpoint including the version, e.g. https://api.deepseek.com/v1 or https://openrouter.ai/api/v1',
-              )}
-            >
-              <Input placeholder="https://api.example.com/v1" {...bind(draft, set, locked, 'ai.custom.baseUrl')} />
-            </Field>
-            <Field label={t('API key')} locked={locked['ai.custom.apiKey']} hint={t('Leave empty if the endpoint needs no key.')}>
-              <SecretInput
-                value={draft.ai.custom.apiKey}
-                onChange={(v) => set('ai.custom.apiKey', v)}
-                disabled={Boolean(locked['ai.custom.apiKey'])}
-              />
-            </Field>
-            {modelInput(t('Model'), 'deepseek-chat')}
-            <Field
-              className="sm:col-span-2"
-              label={t('Extra request parameters (optional)')}
-              locked={locked['ai.custom.extraBody']}
-              error={extraBodyError(draft.ai.custom.extraBody)}
-              hint={
-                <>
-                  {tr(
-                    'JSON object added to every request. Turn off thinking on vLLM / llama.cpp: {vllm}, OpenRouter: {openrouter}',
-                    {
-                      vllm: <code>{'{"chat_template_kwargs": {"enable_thinking": false}}'}</code>,
-                      openrouter: <code>{'{"reasoning": {"effort": "low"}}'}</code>,
-                    },
-                  )}
-                </>
-              }
-            >
-              <Textarea
-                rows={3}
-                className="font-mono text-xs"
-                placeholder='{"top_k": 20}'
-                {...bind(draft, set, locked, 'ai.custom.extraBody')}
-              />
-            </Field>
-          </>
-        )}
-        {provider === 'azure' && (
-          <>
-            <Field label={t('Endpoint')} locked={locked['ai.azure.endpoint']}>
-              <Input placeholder="https://my-resource.openai.azure.com" {...bind(draft, set, locked, 'ai.azure.endpoint')} />
-            </Field>
-            <Field label={t('API key')} locked={locked['ai.azure.apiKey']}>
-              <SecretInput
-                value={draft.ai.azure.apiKey}
-                onChange={(v) => set('ai.azure.apiKey', v)}
-                disabled={Boolean(locked['ai.azure.apiKey'])}
-              />
-            </Field>
-            {modelInput(t('Deployment name'), 'my-deployment')}
-            <Field label={t('API version')} locked={locked['ai.azure.apiVersion']}>
-              <Input placeholder="2024-10-21" {...bind(draft, set, locked, 'ai.azure.apiVersion')} />
-            </Field>
-          </>
-        )}
-      </FormGrid>
-
-      <details className="group rounded-xl border border-border bg-surface-2/50 px-4 py-3">
-        <summary className="cursor-pointer text-sm font-medium text-fg select-none">{t('Advanced model settings')}</summary>
-        <FormGrid className="mt-4 lg:grid-cols-4">
-          <Field
+export function AiSection({ draft, set, locked }: SectionProps & { apiBase: ApiBase }) {
+  return <div className="space-y-4"><p>{t('Choose your text generation model in Model settings above the archive.')}</p><FormGrid>
+<Field
             label={t('Context window (tokens)')}
             locked={locked['ai.tokenLimit']}
             hint={t('Long documents are truncated to fit.')}
@@ -580,21 +213,7 @@ export function AiSection({ draft, set, locked, apiBase }: SectionProps & { apiB
           <Field label={t('Timeout (seconds)')} locked={locked['ai.timeoutSeconds']}>
             <NumberInput min={10} {...bindNumber(draft, set, locked, 'ai.timeoutSeconds')} />
           </Field>
-        </FormGrid>
-      </details>
-
-      <div>
-        <Button
-          icon={<Plug className="size-4" />}
-          loading={test.busy}
-          onClick={() => test.run(() => post<ConnectionTestResult>(`/api/${apiBase}/test-ai`, { ai: draft.ai }))}
-        >
-          {t('Test AI connection')}
-        </Button>
-        <TestResult result={test.result} />
-      </div>
-    </div>
-  );
+        </FormGrid></div>;
 }
 
 // ------------------------------------------------------------------ processing
@@ -1244,16 +863,8 @@ function EmbeddingPromptFields({ draft, set, locked }: SectionProps) {
   );
 }
 
-export function RagSection({ draft, set, locked, localEmbeddings }: SectionProps & { localEmbeddings: boolean }) {
+export function RagSection({ draft, set, locked }: SectionProps & { localEmbeddings: boolean }) {
   const r = draft.rag;
-  const hints: Record<Config['rag']['embeddingProvider'], string> = {
-    local: t('Built-in multilingual model (runs on the CPU, no external service). Default: Xenova/multilingual-e5-small'),
-    ollama: t('Uses the Ollama URL from the AI settings. Default: nomic-embed-text (run "ollama pull nomic-embed-text")'),
-    openai: t('Uses the OpenAI API key. Default: text-embedding-3-small'),
-    custom: t('Uses the base URL / key of the OpenAI-compatible provider. Default: text-embedding-3-small'),
-    azure: t('Uses the Azure endpoint and key; enter the name of your embedding deployment as model.'),
-    none: t('Keyword search only (BM25). Smallest footprint, no semantic search.'),
-  };
   return (
     <div className="space-y-6">
       <Switch
@@ -1264,33 +875,8 @@ export function RagSection({ draft, set, locked, localEmbeddings }: SectionProps
       />
       {r.enabled && (
         <>
-          <FormGrid>
-            <Field
-              label={t('Embeddings (semantic search)')}
-              locked={locked['rag.embeddingProvider']}
-              hint={hints[r.embeddingProvider]}
-            >
-              <Select {...bind(draft, set, locked, 'rag.embeddingProvider')}>
-                <option value="local" disabled={!localEmbeddings}>
-                  {!localEmbeddings ? t('Local model (not installed)') : t('Local model')}
-                </option>
-                <option value="ollama">Ollama</option>
-                <option value="openai">OpenAI</option>
-                <option value="custom">{t('OpenAI-compatible provider')}</option>
-                <option value="azure">Azure OpenAI</option>
-                <option value="none">{t('None (keyword search only)')}</option>
-              </Select>
-            </Field>
-            {r.embeddingProvider !== 'none' && (
-              <Field
-                label={t('Embedding model')}
-                locked={locked['rag.embeddingModel']}
-                hint={t('Leave empty for the default. Changing the model re-embeds all documents.')}
-              >
-                <Input placeholder={t('Default')} {...bind(draft, set, locked, 'rag.embeddingModel')} />
-              </Field>
-            )}
-          </FormGrid>
+          <Switch label={t('Semantic search')} checked={r.embeddingProvider !== 'none'}
+            onChange={enabled => set('rag.embeddingProvider', enabled ? 'nimi' : 'none')} />
           {r.embeddingProvider !== 'none' && <EmbeddingPromptFields draft={draft} set={set} locked={locked} />}
           <FormGrid className="lg:grid-cols-3">
             <Field
@@ -1433,18 +1019,16 @@ export function OcrSection({
   set,
   locked,
   available,
-  cudaAvailable,
 }: SectionProps & { available: boolean; cudaAvailable: boolean }) {
   const o = draft.ocr;
   const mode = OCR_MODE_OPTIONS.find((m) => m.value === o.mode) ?? OCR_MODE_OPTIONS[0];
   // The model really used (PP-OCRv6 falls back to v5 for languages it cannot read).
-  const model = effectiveOcrModel(o.modelVersion, o.modelSize, o.language);
   const builtin = draft.archive.mode === 'builtin';
   return (
     <div className="space-y-6">
       {!available && (
         <Alert tone="danger" title={t('OCR is not available')}>
-          {t('The OCR libraries (onnxruntime-node, sharp, @hyzyla/pdfium) are not installed in this installation.')}
+          {t('Image and PDF decoding are unavailable.')}
         </Alert>
       )}
       <Switch
@@ -1455,23 +1039,10 @@ export function OcrSection({
       />
       {o.enabled && (
         <>
-          <Field
-            label={t('Engine')}
-            locked={locked['ocr.engine']}
-            hint={
-              o.engine === 'vision'
-                ? undefined
-                : t(
-                    'Runs on this server. The models (6 to 140 MB, depending on the choice below) are downloaded on first use into the data directory.',
-                  )
-            }
-          >
-            <Select {...bind(draft, set, locked, 'ocr.engine')}>
-              <option value="paddle">{t('PaddleOCR (local, on this server)')}</option>
-              <option value="vision">{t('Vision model (Ollama or OpenAI-compatible API)')}</option>
-            </Select>
-          </Field>
-          {o.engine === 'vision' && <VisionOcrSettings draft={draft} set={set} locked={locked} />}
+          <Field label={t('Engine')}><Select {...bind(draft,set,locked,'ocr.engine')}>
+            <option value="paddle">{t('Nimi document OCR · word positions')}</option><option value="vision">{t('Nimi vision model · transcription')}</option>
+          </Select></Field>
+          {o.engine === 'vision' && <Field label={t('Instruction')}><Input {...bind(draft,set,locked,'ocr.vision.prompt')}/></Field>}
           <Field label={t('When should OCR run?')} locked={locked['ocr.mode']} hint={mode.hint}>
             <Select {...bind(draft, set, locked, 'ocr.mode')}>
               {OCR_MODE_OPTIONS.map((m) => (
@@ -1519,232 +1090,20 @@ export function OcrSection({
         onChange={(v) => set('ocr.apiServer', v)}
       />
       {o.apiServer && <OcrApiSetup />}
-      {((o.enabled && o.engine === 'paddle') || o.apiServer) && (
-        <>
-          {o.enabled && o.engine === 'vision' && (
-            <p className="text-sm text-muted">
-              {t('PaddleOCR settings for the OCR API server (it always reads with PaddleOCR):')}
-            </p>
-          )}
-          <FormGrid>
-            <Field
-              label={t('Language / script')}
-              locked={locked['ocr.language']}
-              hint={t('The recognition model. “Latin script” covers German, English and most European languages.')}
-            >
-              <Select {...bind(draft, set, locked, 'ocr.language')}>
-                {OCR_LANGUAGES.map((l) => (
-                  <option key={l} value={l}>
-                    {OCR_LANGUAGE_TEXT[l]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field
-              label={t('Quality')}
-              locked={locked['ocr.quality']}
-              hint={
-                model.version === 'v6'
-                  ? t('{quality} – with PP-OCRv6 it sets the resolution, the model size sets the models', {
-                      quality: OCR_QUALITY_TEXT[o.quality],
-                    })
-                  : OCR_QUALITY_TEXT[o.quality]
-              }
-            >
-              <Select {...bind(draft, set, locked, 'ocr.quality')}>
-                {OCR_QUALITY.map((q) => (
-                  <option key={q} value={q}>
-                    {OCR_QUALITY_NAME[q]} ({OCR_QUALITY_PRESETS[q].dpi} dpi)
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </FormGrid>
-          <FormGrid>
-            <Field label={t('Model')} locked={locked['ocr.modelVersion']}>
-              <Select {...bind(draft, set, locked, 'ocr.modelVersion')}>
-                <option value="v5">{t('PP-OCRv5 – all languages')}</option>
-                <option value="v6">{t('PP-OCRv6 – Latin, Chinese, Japanese')}</option>
-              </Select>
-            </Field>
-            {o.modelVersion === 'v6' && (
-              <Field label={t('Model size')} locked={locked['ocr.modelSize']} hint={OCR_MODEL_SIZE_TEXT[o.modelSize]}>
-                <Select {...bind(draft, set, locked, 'ocr.modelSize')}>
-                  {OCR_MODEL_SIZES.map((size) => (
-                    <option key={size} value={size}>
-                      {OCR_MODEL_SIZE_NAME[size]}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            )}
-          </FormGrid>
-          {model.note && (
-            <Alert tone="info">
-              {o.language === 'multi' && o.modelSize === 'tiny' && o.modelVersion === 'v6'
-                ? t('PP-OCRv6 tiny does not read Japanese – PP-OCRv5 is used (small and medium do)')
-                : t('PP-OCRv6 does not read {language} – PP-OCRv5 is used', {
-                    language: OCR_LANGUAGE_TEXT[o.language].split(' – ')[0],
-                  })}
-            </Alert>
-          )}
-          <FormGrid className="lg:grid-cols-3">
-            <Field
-              label={t('Device')}
-              locked={locked['ocr.device']}
-              hint={
-                cudaAvailable
-                  ? t('NVIDIA GPU support (CUDA) is installed.')
-                  : t('GPU needs the CUDA image (:latest-cuda) – otherwise the CPU is used.')
-              }
-            >
-              <Select {...bind(draft, set, locked, 'ocr.device')}>
-                <option value="auto">{t('Automatic (GPU if available)')}</option>
-                <option value="cpu">CPU</option>
-                <option value="cuda">{t('NVIDIA GPU (CUDA)')}</option>
-              </Select>
-            </Field>
-            <Field label={t('CPU threads')} locked={locked['ocr.threads']} hint={t('0 = automatic (all cores, at most 8).')}>
-              <NumberInput min={0} max={64} {...bindNumber(draft, set, locked, 'ocr.threads')} />
-            </Field>
-            {!(o.enabled && o.engine === 'vision') && (
-              <Field label={t('Max. pages per document')} locked={locked['ocr.maxPages']} hint={t('0 = all pages.')}>
-                <NumberInput min={0} max={2000} {...bindNumber(draft, set, locked, 'ocr.maxPages')} />
-              </Field>
-            )}
-          </FormGrid>
-          <FormGrid>
-            <Field
-              label={t('Unload the OCR models')}
-              locked={locked['ocr.release']}
-              hint={t(
-                'Frees their memory. Automatic: on the GPU after each document – before the AI analysis, so that a local model (Ollama, llama.cpp) on the same GPU gets it; on the CPU after 10 idle minutes. Loading them again takes a few seconds.',
-              )}
-            >
-              <Select {...bind(draft, set, locked, 'ocr.release')}>
-                {OCR_RELEASE.map((r) => (
-                  <option key={r} value={r}>
-                    {OCR_RELEASE_TEXT[r]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </FormGrid>
-          <FormGrid>
-            <Switch
-              label={t('Straighten rotated pages')}
-              description={t('Detects pages scanned sideways or upside down.')}
-              checked={o.autoRotate}
-              locked={locked['ocr.autoRotate']}
-              onChange={(v) => set('ocr.autoRotate', v)}
-            />
-            {o.enabled && o.engine === 'paddle' && (
-              <Field
-                label={t('“Poor text” below score')}
-                locked={locked['ocr.poorBelow']}
-                hint={t('Text quality is rated 0–100. Lower values read fewer documents automatically.')}
-              >
-                <NumberInput min={1} max={99} {...bindNumber(draft, set, locked, 'ocr.poorBelow')} />
-              </Field>
-            )}
-          </FormGrid>
-        </>
-      )}
+      {(o.enabled || o.apiServer) && <FormGrid>
+        <Field label={t('Quality')}><Select {...bind(draft,set,locked,'ocr.quality')}>
+          {Object.entries(OCR_QUALITY_NAME).map(([v,label])=><option key={v} value={v}>{label}</option>)}
+        </Select></Field>
+        <Field label={t('Max. pages per document')}><NumberInput min={0} {...bindNumber(draft,set,locked,'ocr.maxPages')}/></Field>
+        <Field label={t('OCR languages')} hint={t('Enter language codes from the configured OCR model, separated by spaces.')}>
+          <Input defaultValue={o.recognitionLanguages.join(' ')} onBlur={e=>set('ocr.recognitionLanguages',e.target.value.trim().split(/\s+/))}/>
+        </Field>
+        <Field label={t('Text quality threshold')}><NumberInput min={0} max={100} {...bindNumber(draft,set,locked,'ocr.poorBelow')}/></Field>
+      </FormGrid>}
     </div>
   );
 }
 
-/** OCR with a vision model (#1055): connection, model, test. */
-function VisionOcrSettings({ draft, set, locked }: SectionProps) {
-  const v = draft.ocr.vision;
-  const [test, setTest] = useState<{ ok: boolean; message: string; text?: string } | null>(null);
-  const [testing, setTesting] = useState(false);
-  const run = async () => {
-    setTesting(true);
-    setTest(null);
-    try {
-      setTest(await post<{ ok: boolean; message: string; text?: string }>('/api/settings/test-ocr-vision', { vision: v }));
-    } catch (err) {
-      setTest({ ok: false, message: errorMessage(err) });
-    } finally {
-      setTesting(false);
-    }
-  };
-  const ollama = v.provider === 'ollama';
-  return (
-    <div className="space-y-4 rounded-xl border border-border bg-surface-2 p-4">
-      <FormGrid>
-        <Field label={t('Provider')} locked={locked['ocr.vision.provider']}>
-          <Select {...bind(draft, set, locked, 'ocr.vision.provider')}>
-            <option value="ollama">Ollama</option>
-            <option value="openai">{t('OpenAI-compatible API (vLLM, LM Studio, llama.cpp, OpenRouter, OpenAI …)')}</option>
-          </Select>
-        </Field>
-        <Field label={t('Address')} locked={locked['ocr.vision.url']} hint={ollama ? undefined : t('The base address with /v1.')}>
-          <Input
-            placeholder={ollama ? 'http://ollama:11434' : 'http://llm-server:8000/v1'}
-            {...bind(draft, set, locked, 'ocr.vision.url')}
-          />
-        </Field>
-        <Field
-          label={t('Model')}
-          locked={locked['ocr.vision.model']}
-          hint={t('A model that reads images, e.g. glm-ocr, qwen2.5vl, minicpm-v.')}
-        >
-          <Input placeholder="glm-ocr" {...bind(draft, set, locked, 'ocr.vision.model')} />
-        </Field>
-        {!ollama && (
-          <Field label={t('API key')} locked={locked['ocr.vision.apiKey']} hint={t('Empty for servers without a key.')}>
-            <SecretInput
-              value={v.apiKey}
-              onChange={(x) => set('ocr.vision.apiKey', x)}
-              disabled={Boolean(locked['ocr.vision.apiKey'])}
-            />
-          </Field>
-        )}
-        <Field label={t('Time per page (seconds)')} locked={locked['ocr.vision.timeoutSeconds']}>
-          <NumberInput min={10} max={1800} {...bindNumber(draft, set, locked, 'ocr.vision.timeoutSeconds')} />
-        </Field>
-        <Field label={t('Max. pages per document')} locked={locked['ocr.maxPages']} hint={t('0 = all pages.')}>
-          <NumberInput min={0} max={2000} {...bindNumber(draft, set, locked, 'ocr.maxPages')} />
-        </Field>
-      </FormGrid>
-      <Field
-        label={t('Instruction (optional)')}
-        locked={locked['ocr.vision.prompt']}
-        hint={t(
-          'Empty: transcribe the page exactly, nothing else. Models made for OCR often want their own short instruction, e.g. glm-ocr: Text Recognition:',
-        )}
-      >
-        <Textarea rows={2} {...bind(draft, set, locked, 'ocr.vision.prompt')} />
-      </Field>
-      <Alert tone="info">
-        {t('The pages are sent as images to this server. With a cloud service, your documents leave your network.')}
-      </Alert>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          icon={<Plug className="size-4" />}
-          loading={testing}
-          disabled={!v.url.trim() || !v.model.trim()}
-          onClick={() => void run()}
-        >
-          {t('Test with a sample page')}
-        </Button>
-        {test && <span className={cn('text-sm', test.ok ? 'text-success' : 'text-danger')}>{test.message}</span>}
-      </div>
-      {test?.text && (
-        <pre
-          className="max-h-40 overflow-auto rounded-lg bg-surface p-3 font-mono text-xs whitespace-pre-wrap ring-1 ring-border"
-          aria-label={t('Answer of the model')}
-        >
-          {test.text}
-        </pre>
-      )}
-    </div>
-  );
-}
-
-/** Sign-in: password and single sign-on with an OpenID Connect provider. */
 export function SignInSection({ draft, set, locked, linked }: SectionProps & { linked: boolean }) {
   const a = draft.auth;
   const o = a.oidc;

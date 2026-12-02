@@ -30,7 +30,7 @@ describe('prompt library', () => {
     expect(created.status).toBe(201);
     expect(created.body.created).toBe(true);
     const id = created.body.prompt.id;
-    expect(created.body.prompt.ratings).toMatchObject([{ provider: 'custom', model: 'test-model', score: 8, note: 'Good titles', documents: [3, 4] }]);
+    expect(created.body.prompt.ratings).toMatchObject([{ provider: 'nimi', model: 'Fixture text', score: 8, note: 'Good titles', documents: [3, 4] }]);
 
     const rated = await call<LibraryPrompt>('POST', `/api/prompts/${id}/ratings`, { score: 5, provider: 'ollama', model: 'qwen3:8b', note: 'Misses tags' });
     expect(rated.status).toBe(201);
@@ -39,10 +39,10 @@ describe('prompt library', () => {
     const p = lib.prompts.find((x) => x.id === id)!;
     expect(p.score).toBe(7.7);
     expect(p.models).toEqual([
-      { provider: 'custom', model: 'test-model', score: 9, count: 2 },
+      { provider: 'nimi', model: 'Fixture text', score: 9, count: 2 },
       { provider: 'ollama', model: 'qwen3:8b', score: 5, count: 1 },
     ]);
-    expect(lib.current).toEqual({ provider: 'custom', model: 'test-model' });
+    expect(lib.current).toEqual({ provider: 'nimi', model: 'Fixture text' });
     expect(lib.useCases[0]).toBe('Invoices & receipts');
     expect(lib.useCases).toContain('Contracts & insurance');
     expect(lib.currentMissing).toBe(true);
@@ -62,7 +62,7 @@ describe('prompt library', () => {
     const edited = await call<LibraryPrompt>('PATCH', `/api/prompts/${id}`, { name: 'Invoices v2', useCase: 'Tax' });
     expect(edited.body).toMatchObject({ name: 'Invoices v2', useCase: 'Tax', prompt: 'Analyze the invoice. Title: "<vendor> <month>".' });
     const ratingId = edited.body.ratings.find((r) => r.model === 'qwen3:8b')!.id;
-    expect((await call<LibraryPrompt>('DELETE', `/api/prompts/${id}/ratings/${ratingId}`)).body.models.map((m) => m.model)).toEqual(['test-model']);
+    expect((await call<LibraryPrompt>('DELETE', `/api/prompts/${id}/ratings/${ratingId}`)).body.models.map((m) => m.model)).toEqual(['Fixture text']);
     expect((await call('DELETE', `/api/prompts/${id}/ratings/${ratingId}`)).status).toBe(404);
     expect((await call('DELETE', `/api/prompts/${id}`)).status).toBe(204);
     expect((await call<PromptLibrary>('GET', '/api/prompts')).body.prompts).toEqual([]);
@@ -134,8 +134,8 @@ describe('prompt library', () => {
     await call('POST', '/api/prompts', { name: 'Existing', prompt: 'Same text' });
     const res = await call<{ imported: number; library: PromptLibrary }>('POST', '/api/prompts/import', {
       prompts: [
-        { id: 'a', prompt: 'Same text', rating: 9, comment: 'great', savedAt: 1_700_000_000_000 },
-        { id: 'b', prompt: 'Another prompt', rating: 4, comment: '', savedAt: 1_700_000_000_000 },
+        { id: 'a', prompt: 'Same text', rating: 9, comment: 'great', savedAt: new Date(2023, 10, 14, 12).getTime() },
+        { id: 'b', prompt: 'Another prompt', rating: 4, comment: '', savedAt: new Date(2023, 10, 14, 12).getTime() },
         { id: 'c', prompt: '   ', rating: 5, comment: '' },
       ],
     });

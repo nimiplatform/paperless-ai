@@ -122,14 +122,8 @@ const de: Record<string, string> = {
     'Das OCR-Ergebnis war nicht besser ({after}/100) als der vorhandene Text ({before}/100). Es wurde daher nicht gespeichert, und die KI hat den vorhandenen Text analysiert. Wenn der OCR-Text trotzdem besser ist, speichere ihn – das Dokument wird dann erneut analysiert.',
   'Before OCR': 'Vor der OCR',
   'Text of the document': 'Text des Dokuments',
-  'PaddleOCR result – now saved': 'PaddleOCR-Ergebnis – jetzt gespeichert',
-  'PaddleOCR result': 'PaddleOCR-Ergebnis',
   '(no text)': '(kein Text)',
   'Read {n} document(s) with OCR?': '{n} Dokument(e) mit OCR lesen?',
-  'PaddleOCR reads the documents and replace their text (can be reverted). Afterwards they run through the AI analysis again (title, tags, correspondent, …).':
-    'PaddleOCR liest die Dokumente und ersetzt ihren Text (lässt sich rückgängig machen). Danach durchlaufen sie erneut die KI-Analyse (Titel, Tags, Korrespondent …).',
-  'PaddleOCR reads the documents. Afterwards they run through the AI analysis again (title, tags, correspondent, …).':
-    'PaddleOCR liest die Dokumente. Danach durchlaufen sie erneut die KI-Analyse (Titel, Tags, Korrespondent …).',
   'Start OCR': 'OCR starten',
   '{n} document(s) queued for OCR': '{n} Dokument(e) für die OCR in die Warteschlange gestellt',
   'Save the OCR text?': 'OCR-Text speichern?',
@@ -141,8 +135,6 @@ const de: Record<string, string> = {
     'Der Text von vor der OCR wird wiederhergestellt, und ein daraus erstelltes durchsuchbares PDF wird entfernt (das Archiv-PDF oder die Version in Paperless-ngx). Von der KI gesetzte Titel, Tags usw. bleiben – mach sie bei Bedarf im Verlauf rückgängig.',
   Revert: 'Zurücksetzen',
   'OCR text reverted': 'OCR-Text zurückgesetzt',
-  'Find documents whose text is missing or garbled and read them again with PaddleOCR – locally, on CPU or GPU. Afterwards the AI names and tags them.':
-    'Finde Dokumente, deren Text fehlt oder unleserlich ist, und lies sie mit PaddleOCR neu ein – lokal, auf CPU oder GPU. Danach vergibt die KI Titel und Tags.',
   'Re-check text quality': 'Textqualität neu prüfen',
   'OCR all that need it': 'Alle mit OCR-Bedarf lesen',
   'OCR is not available': 'OCR ist nicht verfügbar',
@@ -166,7 +158,6 @@ const de: Record<string, string> = {
   'Model: {model}': 'Modell: {model}',
   fallback: 'Ersatz',
   'Device: {device}': 'Gerät: {device}',
-  'loaded on first use': 'wird bei der ersten Nutzung geladen',
   'OCR settings': 'OCR-Einstellungen',
   'Reading for the OCR API': 'Liest für die OCR-API',
   'Reading #{id}': 'Liest #{id}',

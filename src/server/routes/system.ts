@@ -23,7 +23,6 @@ import { twoFactorStatus } from '../twoFactor.js';
 import { configSchema, type AppConfig, type DeepPartial } from '../config/schema.js';
 import { deepMerge } from '../config/store.js';
 import { DEFAULT_SYSTEM_PROMPT } from '../config/defaults.js';
-import { localEmbeddingsAvailable } from '../rag/localEmbedder.js';
 import { request } from '../util/http.js';
 import { logBuffer, logger, type LogEntry } from '../logger.js';
 import { storedPaperlessToken, testAiConnection, testPaperlessConnection, withoutMaskedSecrets } from './connectionTests.js';
@@ -144,7 +143,7 @@ export const systemRoutes =
       config: ctx.config.redacted(),
       locked: ctx.config.lockedPaths,
       defaults: { systemPrompt: DEFAULT_SYSTEM_PROMPT },
-      localEmbeddings: await localEmbeddingsAvailable(),
+      localEmbeddings: false,
       needsUser: ctx.repos.users.count() === 0,
       archive: {
         defaultStorageDir: path.join(ctx.dataDir, 'library'),

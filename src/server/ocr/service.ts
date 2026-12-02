@@ -4,9 +4,8 @@
  * undo) and keeps the text quality of all documents up to date for the OCR
  * page.
  */
-import path from 'node:path';
 import type { OcrStatus } from '../../shared/api.js';
-import { effectiveOcrModel, OCR_QUALITY_PRESETS, type OcrModelChoice, type OcrRelease } from '../../shared/ocr.js';
+import { OCR_QUALITY_PRESETS } from '../../shared/ocr.js';
 import type { AppConfig } from '../config/schema.js';
 import type { AppContext } from '../context.js';
 import type { OcrAssessment } from '../db/ocrRepo.js';
@@ -15,12 +14,12 @@ import type { ArchiveDocument } from '../backend/types.js';
 import { describeError } from '../util/http.js';
 import { UserError } from '../util/errors.js';
 import { assessText } from './quality.js';
-import type { PipelineOptions } from './pipeline.js';
 import { isPdf } from './render.js';
-import { ocrAvailable, OcrWorkerEngine, type OcrEngine, type OcrProgress, type OcrResult } from './runner.js';
+import type { OcrEngine, OcrProgress, OcrResult } from './runner.js';
 import { kindOf } from '../../shared/fileTypes.js';
 import { LocalBackend } from '../archive/backend.js';
 import { makeSearchablePdf } from './searchablePdf.js';
+import { NimiPageOcr } from './nimi.js';
 import { VisionOcrEngine } from './vision.js';
 
 const log = logger.child({ module: 'ocr' });
@@ -47,7 +46,8 @@ export interface ReadResult {
 }
 
 /** `release` is read after every document, so changing the setting needs no restart of the OCR. */
-export type EngineFactory = (options: PipelineOptions, release: () => OcrRelease) => OcrEngine;
+type PageOcrOptions = { languages:string[]; needsPositions:boolean };
+export type EngineFactory = (options: PageOcrOptions) => OcrEngine;
 
 export class OcrService {
   private engine: { key: string; engine: OcrEngine } | null = null;
@@ -65,7 +65,7 @@ export class OcrService {
 
   constructor(
     private readonly ctx: AppContext,
-    private readonly engineFactory: EngineFactory = (o, release) => new OcrWorkerEngine(o, { release }),
+    private readonly engineFactory: EngineFactory = o => new NimiPageOcr(ctx.nimi, o.languages, o.needsPositions),
   ) {
     ctx.config.on('change', (next, prev) => {
       if (this.engineKey(next) !== this.engineKey(prev)) void this.disposeEngine();
@@ -77,13 +77,13 @@ export class OcrService {
   }
 
   async isAvailable(): Promise<boolean> {
-    this.available ??= await ocrAvailable();
+    this.available ??= await Promise.all([import('sharp'),import('@hyzyla/pdfium')]).then(() => true, () => false);
     return this.available;
   }
 
   /** What reads the documents: PaddleOCR, or the vision model of the settings (#1055). */
   private documentEngine(): OcrEngine {
-    return this.cfg.engine === 'vision' ? new VisionOcrEngine(this.cfg.vision) : this.getEngine();
+    return this.cfg.engine === 'vision' ? new VisionOcrEngine(this.cfg.vision, this.ctx.nimi) : this.getEngine();
   }
 
   /** The documents can be read: a vision model only needs the page rendering (PDFium, sharp), not the OCR models. */
@@ -99,38 +99,16 @@ export class OcrService {
 
   private engineKey(cfg: AppConfig): string {
     const o = cfg.ocr;
-    return JSON.stringify([o.language, o.quality, o.device, o.threads, o.autoRotate, o.modelVersion, o.modelSize]);
+    return JSON.stringify([o.recognitionLanguages,o.searchablePdf,o.apiServer]);
   }
 
-  private pipelineOptions(): PipelineOptions {
-    const o = this.cfg;
-    const preset = OCR_QUALITY_PRESETS[o.quality];
-    const model = this.model();
-    return {
-      cacheDir: path.join(this.ctx.dataDir, 'models'),
-      language: o.language,
-      detector: preset.detector,
-      ...(model.version === 'v6' && model.size ? { v6: model.size } : {}),
-      device: o.device,
-      threads: o.threads,
-      detMaxSide: preset.detMaxSide,
-      pageOrientation: o.autoRotate,
-      textlineOrientation: true,
-      minScore: 0.5,
-    };
-  }
-
-  /** The model that is really used (PP-OCRv6 falls back to v5 for languages it cannot read). */
-  model(): OcrModelChoice {
-    const o = this.cfg;
-    return effectiveOcrModel(o.modelVersion, o.modelSize, o.language);
-  }
+  model() { return {label: this.cfg.engine === 'vision' ? 'Nimi vision transcription' : 'Nimi document OCR',note:null}; }
 
   private getEngine(): OcrEngine {
     const key = this.engineKey(this.ctx.cfg);
     if (this.engine?.key !== key) {
       void this.engine?.engine.dispose();
-      this.engine = { key, engine: this.engineFactory(this.pipelineOptions(), () => this.cfg.release) };
+      this.engine = { key, engine: this.engineFactory({languages:this.cfg.recognitionLanguages,needsPositions:this.cfg.searchablePdf || this.cfg.apiServer}) };
     }
     return this.engine.engine;
   }
@@ -207,7 +185,7 @@ export class OcrService {
   /** Read a document with PaddleOCR. Writes the text back to Paperless when enabled. */
   async read(doc: ArchiveDocument, opts: { onProgress?: OcrProgress; signal?: AbortSignal } = {}): Promise<ReadResult> {
     if (!(await this.canRead()))
-      throw new UserError('OCR is not available in this installation (onnxruntime-node, sharp or @hyzyla/pdfium missing)');
+      throw new UserError('Page decoding is unavailable (sharp or PDFium missing)');
     const repo = this.ctx.repos.ocr;
     const preset = OCR_QUALITY_PRESETS[this.cfg.quality];
     this.active = { documentId: doc.id, title: doc.title ?? null, page: 0, pages: 0 };
@@ -405,7 +383,7 @@ export class OcrService {
    */
   async readFile(bytes: Uint8Array, opts: { label: string; signal?: AbortSignal }): Promise<OcrResult> {
     if (!(await this.isAvailable()))
-      throw new UserError('OCR is not available in this installation (onnxruntime-node, sharp or @hyzyla/pdfium missing)');
+      throw new UserError('Page decoding is unavailable (sharp or PDFium missing)');
     const preset = OCR_QUALITY_PRESETS[this.cfg.quality];
     const active = { documentId: null, title: opts.label, page: 0, pages: 0 };
     this.active = active;
@@ -537,7 +515,7 @@ export class OcrService {
       mode: this.cfg.mode,
       writeBack: this.cfg.writeBack,
       searchablePdf: this.cfg.searchablePdf,
-      provider: this.cfg.engine === 'vision' ? this.cfg.vision.model.trim() || null : (this.engine?.engine.provider ?? null),
+      provider: this.cfg.engine === 'vision' ? 'text.generate' : 'document.ocr',
       engine: this.cfg.engine,
       model: this.model(),
       analysis: {

@@ -94,7 +94,7 @@ export const processingRoutes =
           usage: isAdmin(req.access!) ? ctx.repos.usage.stats() : emptyUsage(),
           timeline: ctx.repos.documents.timeline(30, req.query.tzOffset ?? new Date().getTimezoneOffset(), libs),
           documentTypes: ctx.repos.history.documentTypeStats(8, libs),
-          ai: ctx.aiInfo(),
+          ai: await ctx.aiInfo(),
           rag: { enabled: ctx.cfg.rag.enabled },
         };
       },

@@ -1,3 +1,4 @@
+import {testArchiveSession} from '../test/helpers/nimiSession.js';
 /**
  * Demo / end-to-end test server: starts a fake Paperless-ngx with sample
  * documents, a fake OpenAI-compatible LLM, a fake OpenID Connect provider (signs
@@ -203,12 +204,12 @@ llm.reply((req: ChatRequestInfo) => {
 // ------------------------------------------------------------------ app
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'paperless-ai-demo-'));
 // In setup-wizard mode the embeddings are pinned to the fake LLM so tests never download a model.
-const ctx = new AppContext({ dataDir, env: fresh ? { RAG_EMBEDDING_PROVIDER: 'custom', RAG_EMBEDDING_MODEL: 'mock-embed' } : {} });
+const ctx = new AppContext({ dataDir,nimi:testArchiveSession(llm),env:{} });
 if (!fresh) {
   ctx.config.update({
     setupCompleted: true,
     paperless: { url: paperless.url, token: paperless.token },
-    ai: { provider: 'custom', custom: { baseUrl: llm.openaiUrl, apiKey: 'demo', model: 'mock-gpt' } },
+    ai: {provider:'nimi'},
     processing: {
       automatic: false,
       customFields: [
@@ -216,7 +217,7 @@ if (!fresh) {
         { name: 'Rechnungsnummer', type: 'string', description: '' },
       ],
     },
-    rag: { enabled: true, embeddingProvider: 'custom', embeddingModel: 'mock-embed' },
+    rag: { enabled: true, embeddingProvider:'nimi' },
     ocr: { enabled: true, mode: 'manual' },
   });
   ctx.repos.users.create('admin', await hashPassword('demo1234'), 'admin');

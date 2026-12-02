@@ -216,6 +216,8 @@ describe('OCR API server – Azure AI Document Intelligence API (Paperless-ngx)'
   it.skipIf(!python)('works with the Azure SDK as Paperless-ngx calls it', { timeout: 60_000 }, async () => {
     const { hh, key } = await harness();
     const address = await hh.app.listen({ port: 0, host: '127.0.0.1' });
+    const roundTripText = OCR_TEXT + ' · 档案编号';
+    hh.ocrEngine.text = roundTripText;
     const dir = makeTempDir();
     try {
       const scan = path.join(dir, 'scan.pdf');
@@ -242,9 +244,9 @@ describe('OCR API server – Azure AI Document Intelligence API (Paperless-ngx)'
       const out = path.join(dir, 'archive.pdf');
       // Not execFileSync: the server answers from this process.
       const run = async (k: string) =>
-        (await promisify(execFile)(python!, ['-I', '-c', script, address, k, scan, out], { timeout: 30_000 })).stdout;
-      expect((await run(key)).trim()).toBe(OCR_TEXT);
-      expect((await inspectFile(fs.readFileSync(out), 'application/pdf')).text).toContain(OCR_TEXT);
+        (await promisify(execFile)(python!, ['-I', '-X', 'utf8', '-c', script, address, k, scan, out], { encoding:'utf8', timeout: 30_000 })).stdout;
+      expect((await run(key)).trim()).toBe(roundTripText);
+      expect((await inspectFile(fs.readFileSync(out), 'application/pdf')).text).toContain(roundTripText);
       // A wrong key: Paperless-ngx shows the message of the error.
       await expect(run('wrong')).rejects.toThrow(/API key of Paperless-AI/);
     } finally {

@@ -55,8 +55,8 @@ export async function buildPromptContext(
 export async function analyzeContent(ctx: AppContext, rawContent: string, opts: AnalyzeOptions): Promise<AnalysisResult> {
   const content = normalizeContent(rawContent);
   if (content.length < 10) throw new UserError('The document has no (or almost no) text content. Is OCR finished?');
-  const cfg = opts.processing ? { ...ctx.cfg, processing: opts.processing } : ctx.cfg;
-  const llm = ctx.llm(opts.model);
+  const llm = await ctx.llm(opts.model);
+  const cfg = {...ctx.cfg, processing:opts.processing ?? ctx.cfg.processing, ai:{...ctx.cfg.ai,tokenLimit:llm.contextWindow}};
   const promptCtx = await buildPromptContext(ctx, cfg.processing, opts.libraryId ?? null);
   const promptOpts = { customPrompt: opts.customPrompt, filename: opts.filename };
   let built = buildAnalysisPrompt(cfg, content, promptCtx, promptOpts);

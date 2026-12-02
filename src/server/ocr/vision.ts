@@ -1,20 +1,9 @@
-/**
- * OCR with a vision language model (#1055): every page is rendered as an image and sent to a model
- * on another server - Ollama (/api/chat) or an OpenAI-compatible API (/chat/completions: vLLM,
- * llama.cpp, LM Studio, OpenRouter, OpenAI …) - which writes down its text.
- *
- * Text only: a model gives no positions of the lines, so there is no text layer for a searchable
- * PDF from it, and the OCR API server keeps using PaddleOCR. Whether the text replaces the existing
- * one is decided by the same quality check as for PaddleOCR (models tend to produce clean-looking
- * text with invented or "corrected" numbers; the check keeps a better text that is already there).
- */
 import type { AppConfig } from '../config/schema.js';
-import { HttpError, request } from '../util/http.js';
+import type { ArchiveSession } from '../ai/nimi.js';
 import { renderPages, type RenderOptions } from './render.js';
 import type { OcrEngine, OcrProgress, OcrResult } from './runner.js';
 import type { RawImage } from './image.js';
-import type { OcrPageSummary } from './worker.js';
-import { trimEnd } from '../util/trim.js';
+import type { OcrPageSummary } from './runner.js';
 
 export type VisionSettings = AppConfig['ocr']['vision'];
 
@@ -41,84 +30,60 @@ export function cleanVisionText(raw: string): string {
   return text.trim();
 }
 
-async function toPng(image: RawImage): Promise<string> {
+async function toPng(image: RawImage): Promise<Buffer> {
   const sharp = (await import('sharp')).default;
   const png = await sharp(Buffer.from(image.data.buffer, image.data.byteOffset, image.data.byteLength), {
     raw: { width: image.width, height: image.height, channels: 3 },
   })
     .png({ compressionLevel: 6 })
     .toBuffer();
-  return png.toString('base64');
-}
-
-/** The address without slashes at the end. */
-export function base(url: string): string {
-  return trimEnd(url.trim());
+  return png;
 }
 
 /** Read the text of one page image (PNG, base64) with the model. */
-export async function readPageImage(v: VisionSettings, pngBase64: string, signal?: AbortSignal): Promise<string> {
-  if (!v.url.trim() || !v.model.trim())
-    throw new Error('The vision model for OCR is not set up (address and model, Settings → OCR)');
-  const prompt = v.prompt.trim() || DEFAULT_VISION_PROMPT;
-  const timeoutMs = v.timeoutSeconds * 1000;
-  try {
-    if (v.provider === 'ollama') {
-      const res = await request<{ message?: { content?: string }; error?: string }>(
-        `${base(v.url).replace(/\/api$/, '')}/api/chat`,
+export async function readPageImage(
+  v: VisionSettings,
+  png: Uint8Array,
+  session: ArchiveSession,
+  request?: AbortSignal,
+): Promise<string> {
+  const signal = AbortSignal.any([session.signal, AbortSignal.timeout(v.timeoutSeconds * 1000), ...(request ? [request] : [])]);
+  signal.throwIfAborted();
+  const ai = session.services.ai;
+  const { artifactId } = await ai.artifacts.upload({ mimeType: 'image/png', bytes: png });
+  signal.throwIfAborted();
+  const { output } = await ai.scenario.execute(
+    {
+      type: 'text-generate',
+      maxTokens: MAX_TOKENS,
+      messages: [
         {
-          method: 'POST',
-          body: {
-            model: v.model.trim(),
-            stream: false,
-            messages: [{ role: 'user', content: prompt, images: [pngBase64] }],
-            options: { temperature: 0, num_predict: MAX_TOKENS },
-          },
-          timeoutMs,
-          signal,
+          role: 'user',
+          text: v.prompt.trim() || DEFAULT_VISION_PROMPT,
+          parts: [{ type: 'artifact-ref', artifactId, mediaType: 'image/png' }],
         },
-      );
-      return cleanVisionText(res?.message?.content ?? '');
-    }
-    const endpoint = /\/chat\/completions$/.test(base(v.url)) ? base(v.url) : `${base(v.url)}/chat/completions`;
-    const res = await request<{ choices?: { message?: { content?: string | { type: string; text?: string }[] } }[] }>(endpoint, {
-      method: 'POST',
-      headers: v.apiKey.trim() ? { authorization: `Bearer ${v.apiKey.trim()}` } : {},
-      body: {
-        model: v.model.trim(),
-        temperature: 0,
-        max_tokens: MAX_TOKENS,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: prompt },
-              { type: 'image_url', image_url: { url: `data:image/png;base64,${pngBase64}` } },
-            ],
-          },
-        ],
-      },
-      timeoutMs,
-      signal,
-    });
-    const content = res?.choices?.[0]?.message?.content;
-    return cleanVisionText(Array.isArray(content) ? content.map((c) => c.text ?? '').join('') : (content ?? ''));
-  } catch (err) {
-    if (err instanceof HttpError && err.status === 404 && v.provider === 'ollama') {
-      throw new Error(
-        `Ollama does not know the model "${v.model.trim()}" - pull it there first (ollama pull ${v.model.trim()})`,
-        { cause: err },
-      );
-    }
-    throw err;
-  }
+      ],
+    },
+    { signal },
+  );
+  signal.throwIfAborted();
+  if (output.type !== 'text-generate' || output.finishReason !== 'stop') throw new Error('Nimi did not finish reading the page');
+  return cleanVisionText(
+    output.items
+      .filter((item) => item.type === 'text')
+      .map((item) => item.text)
+      .join(''),
+  );
 }
 
 export class VisionOcrEngine implements OcrEngine {
-  constructor(private readonly settings: VisionSettings) {}
+  constructor(
+    private readonly settings: VisionSettings,
+    private readonly session: ArchiveSession,
+  ) {}
 
   get provider(): string {
-    return this.settings.model.trim() || 'vision';
+    return 'text.generate';
   }
 
   async run(bytes: Uint8Array, render: RenderOptions, onProgress?: OcrProgress, signal?: AbortSignal): Promise<OcrResult> {
@@ -131,7 +96,7 @@ export class VisionOcrEngine implements OcrEngine {
       const count = render.maxPages > 0 ? Math.min(total, render.maxPages) : total;
       onProgress?.(page.index + 1, count);
       const t0 = Date.now();
-      const text = await readPageImage(this.settings, await toPng(page.image), signal);
+      const text = await readPageImage(this.settings, await toPng(page.image), this.session, signal);
       pages.push({
         text,
         lines: text ? text.split('\n').filter((l) => l.trim()).length : 0,
@@ -174,6 +139,7 @@ const TEST_LINES = [
 /** Send a small printed test page to the model and show what it reads. */
 export async function testVision(
   v: VisionSettings,
+  session: ArchiveSession,
   signal?: AbortSignal,
 ): Promise<{ ok: boolean; message: string; text?: string; ms?: number }> {
   const { PDFDocument, StandardFonts } = await import('pdf-lib');
@@ -185,7 +151,7 @@ export async function testVision(
   try {
     let text = '';
     for await (const p of renderPages(await doc.save(), { dpi: 200, maxPages: 1, maxSide: MAX_SIDE })) {
-      text = await readPageImage(v, await toPng(p.image), signal);
+      text = await readPageImage(v, await toPng(p.image), session, signal);
     }
     const ms = Date.now() - started;
     const ok = text.includes('4711') && /1\.234,56/.test(text);

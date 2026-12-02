@@ -35,7 +35,7 @@ describe('document chat', () => {
     expect(res.headers['access-control-allow-origin']).toBe('*');
     const events = parseSsePayload(res.payload) as ChatStreamEvent[];
     expect(deltas(events)).toBe('The total is 89.50 EUR.');
-    expect(events.at(-1)).toEqual({ type: 'done', usage: { promptTokens: 80, completionTokens: 8, totalTokens: 88 }, model: 'test-model' });
+    expect(events.at(-1)).toEqual({ type: 'done', usage: { promptTokens: 80, completionTokens: 8, totalTokens: 88 }, model: 'Fixture text' });
 
     const msgs = lastMessages();
     expect(msgs[0].role).toBe('system');

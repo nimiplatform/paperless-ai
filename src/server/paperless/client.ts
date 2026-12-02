@@ -269,7 +269,7 @@ export class PaperlessClient {
    */
   async uploadVersion(id: number, data: Uint8Array, filename: string, label: string): Promise<string | null> {
     const form = new FormData();
-    form.append('document', new Blob([data], { type: 'application/pdf' }), filename);
+    form.append('document', new Blob([new Uint8Array(data)], { type: 'application/pdf' }), filename);
     form.append('version_label', label.slice(0, 64));
     try {
       const res = await this.req<unknown>(`/documents/${id}/update_version/`, { method: 'POST', body: form, timeoutMs: 300_000 });

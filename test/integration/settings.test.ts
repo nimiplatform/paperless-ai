@@ -21,8 +21,8 @@ describe('settings', () => {
   it('returns the configuration with masked secrets', async () => {
     const body = await get();
     expect(body.config.paperless).toEqual({ url: h.paperless.url, token: SECRET_MASK, username: '', publicUrl: '' });
-    expect(body.config.ai.custom).toEqual({ baseUrl: h.llm.openaiUrl, apiKey: SECRET_MASK, model: 'test-model', extraBody: '' });
-    expect(body.config.ai.openai.apiKey).toBe('');
+    expect(body.config.ai.provider).toBe('nimi');
+    expect(body.config.ai).not.toHaveProperty('openai');
     expect(body.config.security).toMatchObject({ apiKey: SECRET_MASK, jwtSecret: SECRET_MASK });
     expect(body.locked).toEqual({});
     expect(body.defaults.systemPrompt).toContain('document analyzer');
@@ -46,12 +46,12 @@ describe('settings', () => {
 
     expect(h.ctx.cfg.processing).toMatchObject({ concurrency: 2, scanInterval: '0 */2 * * *' });
     expect(h.ctx.cfg.paperless.token).toBe(h.paperless.token);
-    expect(h.ctx.cfg.ai.custom.apiKey).toBe('sk-test-secret');
+    expect(h.ctx.cfg.ai).not.toHaveProperty('custom');
     const saved = savedConfig();
     expect(saved.processing.concurrency).toBe(2);
     expect(saved.rag.topK).toBe(12);
     expect(saved.paperless.token).toBe(h.paperless.token);
-    expect(saved.ai.custom.apiKey).toBe('sk-test-secret');
+    expect(saved.ai).not.toHaveProperty('custom');
     expect(saved.security.apiKey).toBe(h.ctx.cfg.security.apiKey);
     // unchanged connections are not re-tested
     expect(h.paperless.requests).toHaveLength(0);
@@ -95,25 +95,14 @@ describe('settings', () => {
   });
 
   it('tests a changed AI configuration before saving', async () => {
-    h.llm.reply({ status: 401, error: { error: { message: 'bad key' } } });
-    const bad = await put({ config: { ai: { custom: { model: 'other-model' } } } });
+    h.llm.reply({status:401,error:{error:{message:'Nimi session unavailable'}}});
+    const bad=await put({config:{ai:{responseTokens:1200}}});
     expect(bad.statusCode).toBe(400);
-    expect(bad.json()).toMatchObject({ step: 'ai', canForce: true });
-    expect(h.ctx.cfg.ai.custom.model).toBe('test-model');
-
-    const forced = await put({ config: { ai: { custom: { model: 'forced-model' } } }, force: true });
+    expect(bad.json()).toMatchObject({step:'ai',canForce:true});
+    const forced=await put({config:{ai:{responseTokens:1200}},force:true});
     expect(forced.statusCode).toBe(200);
-    expect(h.ctx.llm().model).toBe('forced-model');
-
+    expect(h.ctx.cfg.ai.responseTokens).toBe(1200);
     h.llm.reply('OK');
-    h.llm.clearRequests();
-    const ok = await put({ config: { ai: { custom: { model: 'other-model', apiKey: SECRET_MASK } } } });
-    expect(ok.statusCode).toBe(200);
-    // the stored key was used for the test and kept
-    expect(h.llm.chatRequests()[0].headers.authorization).toBe('Bearer sk-test-secret');
-    expect(h.ctx.cfg.ai.custom.apiKey).toBe('sk-test-secret');
-    // the LLM client is rebuilt with the new model without a restart
-    expect(h.ctx.llm().model).toBe('other-model');
   });
 
   it('creates configured custom fields in Paperless right away', async () => {
@@ -138,26 +127,16 @@ describe('settings', () => {
     });
     expect(pl.json()).toMatchObject({ ok: true });
     const ai = await h.inject({ method: 'POST', url: '/api/settings/test-ai', headers: { cookie }, payload: { ai: { custom: { apiKey: SECRET_MASK } } } });
-    expect(ai.json()).toMatchObject({ ok: true, details: { provider: 'custom', model: 'other-model' } });
+    expect(ai.json()).toMatchObject({ ok: true, details: { provider: 'nimi' } });
     const models = await h.inject({ method: 'POST', url: '/api/settings/models', headers: { cookie }, payload: { ai: { provider: 'ollama' } } });
-    expect(models.json()).toEqual({ models: ['llama3.2:latest', 'nomic-embed-text:latest'] });
+    expect(models.json()).toEqual({ models: ['main'] });
   });
 
-  it('tests the Anthropic provider', async () => {
-    const payload = { ai: { provider: 'anthropic', anthropic: { apiKey: 'sk-ant-new', model: 'claude-sonnet-5-5', baseUrl: h.llm.url } } };
-    const res = await h.inject({ method: 'POST', url: '/api/settings/test-ai', headers: { cookie }, payload });
-    expect(res.json()).toMatchObject({ ok: true, details: { provider: 'anthropic', model: 'claude-sonnet-5-5', models: ['claude-haiku-4-5', 'claude-sonnet-5-5'] } });
-    const messages = h.llm.requests.filter((r) => r.path === '/v1/messages');
-    expect(messages).toHaveLength(1);
-    expect(messages[0].headers['x-api-key']).toBe('sk-ant-new');
-
-    const missing = await h.inject({
-      method: 'POST',
-      url: '/api/settings/test-ai',
-      headers: { cookie },
-      payload: { ai: { ...payload.ai, anthropic: { ...payload.ai.anthropic, model: 'claude-nope' } } },
-    });
-    expect(missing.json()).toMatchObject({ ok: false, message: expect.stringContaining('"claude-nope" is not available') });
+  it('checks the configured archive text route', async () => {
+    h.llm.reply('OK');
+    const res=await h.inject({method:'POST',url:'/api/settings/test-ai',headers:{cookie},payload:{ai:{provider:'nimi'}}});
+    expect(res.json()).toMatchObject({ok:true,details:{provider:'nimi'}});
+    expect(h.llm.chatRequests().at(-1)?.path).toBe('nimi/text.generate');
   });
 
   it('tests the external API with a sandboxed transform', async () => {

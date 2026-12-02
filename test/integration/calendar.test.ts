@@ -36,7 +36,7 @@ describe('calendar', () => {
     hh.llm.reply(analysisJson({ title: 'Invoice 2024-77', events }));
     await process();
 
-    const schema = (hh.llm.chatRequests()[0].body!.response_format as { json_schema: { schema: { required: string[] } } }).json_schema.schema;
+    const schema = (hh.llm.chatRequests()[0].body!.responseFormat as { schema: { required: string[] } }).schema;
     expect(schema.required).toContain('events');
     const cal = await get();
     expect(cal).toMatchObject({ enabled: true, scannedDocuments: 1 });
@@ -96,7 +96,7 @@ describe('calendar', () => {
     expect(cal.scannedDocuments).toBe(2);
     // only the dates were asked for, and nothing was written to Paperless
     const [req] = hh.llm.chatRequests();
-    const schema = (req.body!.response_format as { json_schema: { schema: { properties: Record<string, unknown> } } }).json_schema.schema;
+    const schema = (req.body!.responseFormat as { schema: { properties: Record<string, unknown> } }).schema;
     expect(Object.keys(schema.properties).sort()).toEqual(['events', 'language']);
     expect(hh.paperless.patches()).toHaveLength(0);
     expect(hh.ctx.repos.usage.stats().byFeature).toEqual(expect.arrayContaining([expect.objectContaining({ feature: 'calendar' })]));

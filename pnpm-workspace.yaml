@@ -1,0 +1,13 @@
+useNodeVersion: 24.22.3
+packages:
+  - '.'
+overrides:
+  '@nimiplatform/app-tools': 'file:./.nimi/local/packages/nimiplatform-app-tools-0.16.0-rc.36.tgz'
+  '@nimiplatform/kit': 'file:./.nimi/local/packages/nimiplatform-kit-0.24.0-rc.31.paperless.b2fe93573.tgz'
+  '@nimiplatform/kit-protected-local-win32-x64': 'file:./.nimi/local/packages/nimiplatform-kit-protected-local-win32-x64-0.24.0-rc.31.paperless.b2fe93573.tgz'
+  '@nimiplatform/sdk': 'file:./.nimi/local/packages/nimiplatform-sdk-0.24.0-rc.18.paperless.b2fe93573.tgz'
+onlyBuiltDependencies:
+  - better-sqlite3
+  - esbuild
+  - protobufjs
+  - sharp

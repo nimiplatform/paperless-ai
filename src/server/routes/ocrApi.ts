@@ -178,7 +178,7 @@ export const ocrApiRoutes =
         if (await unavailable())
           throw new HttpProblem(
             503,
-            'OCR is not available in this installation (onnxruntime-node, sharp or @hyzyla/pdfium missing)',
+            'Page decoding is unavailable (sharp or PDFium missing)',
           );
         let bytes: Buffer | null = null;
         if (req.isMultipart()) {

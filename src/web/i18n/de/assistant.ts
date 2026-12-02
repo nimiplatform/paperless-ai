@@ -102,12 +102,10 @@ const de: Record<string, string> = {
   'Create your account': 'Erstelle dein Konto',
   'Where do your documents live?': 'Wo liegen deine Dokumente?',
   'Connect Paperless-ngx': 'Paperless-ngx verbinden',
-  'Choose your AI provider': 'Wähle deinen KI-Anbieter',
   'Ready to go': 'Startklar',
   'Protects the web interface': 'Schützt die Weboberfläche',
   'Paperless-ngx or the built-in archive': 'Paperless-ngx oder das integrierte Archiv',
   'URL and API token': 'URL und API-Token',
-  'Cloud, compatible API or local': 'Cloud, kompatible API oder lokal',
   'What the AI may change': 'Was die KI ändern darf',
   'Review and start': 'Prüfen und starten',
   "Let's get you {setUp}": 'Lass uns alles {setUp}',
@@ -138,12 +136,8 @@ const de: Record<string, string> = {
   'Watch folder (optional)': 'Überwachungsordner (optional)',
   'Files dropped here (e.g. by a scanner) are imported and removed from the folder.':
     'Dateien, die hier abgelegt werden (z. B. von einem Scanner), werden importiert und aus dem Ordner entfernt.',
-  'OCR is switched on for the built-in archive: scans are read with PaddleOCR, digital PDFs keep their own text.':
-    'Für das integrierte Archiv ist OCR (Texterkennung) eingeschaltet: Scans werden mit PaddleOCR gelesen, digitale PDFs behalten ihren eigenen Text.',
   'Works with Paperless-ngx 2.x and 3.x. The API user needs permission to view and change documents, tags, correspondents, document types and custom fields.':
     'Funktioniert mit Paperless-ngx 2.x und 3.x. Der API-Benutzer braucht die Berechtigung, Dokumente, Tags, Korrespondenten, Dokumenttypen und benutzerdefinierte Felder anzusehen und zu ändern.',
-  'Use a local model with Ollama for full privacy, or any OpenAI-compatible service.':
-    'Nutze ein lokales Modell mit Ollama für volle Privatsphäre – oder einen beliebigen OpenAI-kompatiblen Dienst.',
   'Decide which documents are analyzed and what the AI may change. You can refine everything later in the settings.':
     'Lege fest, welche Dokumente analysiert werden und was die KI ändern darf. Alles Weitere kannst du später in den Einstellungen anpassen.',
   'What should the AI fill in?': 'Was soll die KI ausfüllen?',

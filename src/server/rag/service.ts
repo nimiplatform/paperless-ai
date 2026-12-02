@@ -6,19 +6,17 @@
  * search keeps working (keyword-only) while embeddings are still computed.
  */
 import { createHash } from 'node:crypto';
-import path from 'node:path';
+
 import { EventEmitter } from 'node:events';
 import { Cron } from 'croner';
 import type { ChatStreamEvent, ChatTurn, RagSource, RagStatus } from '../../shared/api.js';
 import type { AppContext } from '../context.js';
 import type { AppConfig } from '../config/schema.js';
-import { contextBudget, createRemoteEmbeddingClient, embeddingSpec, legacyEmbeddingPrompts } from '../ai/factory.js';
+import { embeddingSpec } from '../ai/factory.js';
 import {
   applyDocumentPrompt,
   applyQueryPrompt,
-  autoEmbeddingPrompts,
   NO_EMBEDDING_PROMPTS,
-  samePrompts,
   type EmbeddingPrompts,
 } from '../../shared/embeddingPrompts.js';
 import { extractJsonObject } from '../ai/json.js';
@@ -32,7 +30,7 @@ import { chunkText } from './chunker.js';
 import { joinPassages, morePassages, termStems, type Passage } from './excerpts.js';
 import { archiveFacts } from './facts.js';
 import { readableLibraries, type AccessScope } from '../access/scope.js';
-import { LocalEmbedder, localEmbeddingsAvailable } from './localEmbedder.js';
+
 import { metaLine, RagStore, type ChunkWithMeta, type LibraryFilter, type RagDocumentMeta } from './store.js';
 import { asksForRecency, buildFtsQuery, makeSnippet, mentionedMonths, mentionedYears, queryTerms, stem } from './text.js';
 import { createVectorSearch } from './vectorSearch.js';
@@ -177,23 +175,10 @@ export class RagService extends EventEmitter<{ status: [RagStatus] }> {
   embeddingSetup(cfg: AppConfig = this.cfg): { key: string; prompts: EmbeddingPrompts; upgrade: { prompts: EmbeddingPrompts; key: string } | null } {
     const spec = embeddingSpec(cfg);
     if (spec.provider === 'none') return { key: 'none', prompts: NO_EMBEDDING_PROMPTS, upgrade: null };
-    const host =
-      spec.provider === 'ollama' ? cfg.ai.ollama.url : spec.provider === 'custom' ? cfg.ai.custom.baseUrl : spec.provider === 'azure' ? cfg.ai.azure.endpoint : '';
-    const base = `${spec.provider}:${spec.model}@${host}`;
-    const auto = autoEmbeddingPrompts(spec.provider, spec.model);
-    // Own prompts win; a bare "{query}" / "{text}" means "no prompt".
-    const own = (value: string, bare: string[]) => (!value.trim() ? null : bare.includes(value.trim()) ? '' : value);
-    const ownQuery = own(cfg.rag.queryPrompt, ['{query}']);
-    const ownDocument = own(cfg.rag.documentPrompt, ['{text}', '{content}']);
-    const wanted = { query: ownQuery ?? auto.query, document: ownDocument ?? auto.document };
-    const legacy = legacyEmbeddingPrompts(spec.provider, spec.model);
-    if (samePrompts(wanted, legacy)) return { key: base, prompts: legacy, upgrade: null };
-    const key = `${base}#${createHash('sha256').update(JSON.stringify(wanted)).digest('hex').slice(0, 12)}`;
-    const kv = this.ctx.repos.kv;
-    if (ownQuery === null && ownDocument === null && kv.get<string>('rag_embedding_key') === base && kv.get<string>('rag_prompts_accepted') !== key) {
-      return { key: base, prompts: legacy, upgrade: { prompts: wanted, key } };
-    }
-    return { key, prompts: wanted, upgrade: null };
+    const base = 'nimi:text.embed';
+    const prompts = { query:cfg.rag.queryPrompt, document:cfg.rag.documentPrompt };
+    const key = prompts.query || prompts.document ? base + '#' + createHash('sha256').update(JSON.stringify(prompts)).digest('hex').slice(0,12) : base;
+    return {key,prompts,upgrade:null};
   }
 
   /** Switch an existing index to the prompts its model expects – all passages are embedded again. */
@@ -217,17 +202,40 @@ export class RagService extends EventEmitter<{ status: [RagStatus] }> {
     const key = this.embeddingKey(this.cfg);
     if (key === 'none') return null;
     if (this.embedder?.key === key) return this.embedder.client;
-    const spec = embeddingSpec(this.cfg);
-    let client: EmbeddingClient | null;
-    if (spec.provider === 'local') {
-      if (!(await localEmbeddingsAvailable())) {
-        throw new Error('Local embeddings are not available in this installation (@huggingface/transformers missing). Choose another embedding provider or "none".');
-      }
-      client = new LocalEmbedder(spec.model, path.join(this.ctx.dataDir, 'models'));
-    } else {
-      client = createRemoteEmbeddingClient(this.cfg);
-    }
-    if (!client) return null;
+    const { services, signal: session } = this.ctx.nimi;
+    const client: EmbeddingClient = {
+      id: 'text.embed',
+      embed: async (texts, kind, request) => {
+        const signal = request ? AbortSignal.any([request, session]) : session;
+        const initialSpace = this.ctx.repos.kv.get<string>('nimi_embedding_space');
+        const vectors: Float32Array[] = [];
+        let batchSpace: string | undefined;
+        for (let i = 0; i < texts.length; i += 16) {
+          signal.throwIfAborted();
+          const inputs = texts.slice(i, i + 16);
+          const { output } = await services.ai.scenario.execute({ type: 'text-embed', inputs,
+            purpose: kind === 'query' ? 'retrieval-query' : 'retrieval-document' }, { signal });
+          signal.throwIfAborted();
+          if (output.type !== 'text-embed' || !output.spaceId || output.vectors.length !== inputs.length)
+            throw new Error('Invalid archive embedding result');
+          if (batchSpace && batchSpace !== output.spaceId) throw new Error('Embedding space changed during the request');
+          batchSpace = output.spaceId;
+          vectors.push(...output.vectors.map(v => Float32Array.from(v)));
+        }
+        const previous = this.ctx.repos.kv.get<string>('nimi_embedding_space');
+        if (previous !== initialSpace && previous !== batchSpace) throw new Error('Archive embedding result belongs to a superseded index');
+        if (previous !== batchSpace) {
+          this.resetVectors();
+          this.store.clearEmbeddings();
+          this.ctx.repos.kv.set('nimi_embedding_space', batchSpace);
+          if (kind === 'query') {
+            this.requestSync();
+            throw new Error('The selected embedding model has changed; the archive vectors need rebuilding');
+          }
+        }
+        return vectors;
+      },
+    };
     this.embedder = { key, client };
     return client;
   }
@@ -480,6 +488,8 @@ export class RagService extends EventEmitter<{ status: [RagStatus] }> {
         log.error(this.lastError);
         return;
       }
+      signal.throwIfAborted();
+      this.ctx.nimi.signal.throwIfAborted();
       const items = pending.map((p, i) => ({ id: p.id, documentId: p.documentId, vector: vectors[i] }));
       this.store.saveEmbeddings(items);
       for (const it of items) this.vectors.add(it.id, it.documentId, it.vector);
@@ -757,7 +767,7 @@ Rules:
   async analyzeQuery(question: string, history: ChatTurn[] = [], signal?: AbortSignal, scope?: AccessScope): Promise<{ query: string; keywords: string[] }> {
     const fallback = { query: question, keywords: [] as string[] };
     try {
-      const llm = this.ctx.llm();
+      const llm = await this.ctx.llm();
       const titles = this.store.sampleTitles(12, scope ? readableLibraries(scope) : null);
       const convo = history
         .slice(-6)
@@ -796,7 +806,7 @@ Return JSON {"query": string, "keywords": string[]}:
    */
   async *chat(question: string, history: ChatTurn[], opts: { filters?: SearchFilters; signal?: AbortSignal; scope?: AccessScope } = {}): AsyncGenerator<ChatStreamEvent> {
     if (!this.enabled) throw new Error('The document chat (RAG) is disabled in the settings');
-    const llm = this.ctx.llm();
+    const llm = await this.ctx.llm();
     const signal = opts.signal;
     const cleanHistory = history.filter((t) => t.content?.trim()).slice(-10);
 
@@ -820,7 +830,7 @@ Return JSON {"query": string, "keywords": string[]}:
     yield { type: 'sources', sources };
 
     const cfg = this.cfg;
-    const contextWindow = contextBudget(cfg.ai);
+    const contextWindow = llm.contextWindow;
     const maxAnswer = Math.min(Math.max(cfg.ai.responseTokens, 2000), Math.floor(contextWindow / 4));
     const system = this.systemPrompt();
     let historyBudget = Math.min(3000, Math.floor(contextWindow * 0.15));

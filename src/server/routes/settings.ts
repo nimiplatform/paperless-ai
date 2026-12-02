@@ -4,7 +4,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Services } from '../http/app.js';
 import { badRequest } from '../http/helpers.js';
-import { configSchema, SECRET_MASK, type AppConfig, type DeepPartial } from '../config/schema.js';
+import { configSchema, type AppConfig, type DeepPartial } from '../config/schema.js';
 import { deepMerge } from '../config/store.js';
 import { normalizePaperlessUrl } from '../config/legacy.js';
 import { DEFAULT_SYSTEM_PROMPT } from '../config/defaults.js';
@@ -14,8 +14,6 @@ import { validateCron } from '../processing/engine.js';
 import { watchFolderProblemFor } from '../archive/folder.js';
 import { LocalBackend } from '../archive/backend.js';
 import { clearExternalApiCache, fetchExternalData } from '../processing/externalApi.js';
-import { localEmbeddingsAvailable } from '../rag/localEmbedder.js';
-import { cudaProviderInstalled } from '../ocr/pipeline.js';
 import { testVision } from '../ocr/vision.js';
 import { logger } from '../logger.js';
 import { describeError } from '../util/http.js';
@@ -33,8 +31,8 @@ export const settingsRoutes =
       config: ctx.config.redacted(),
       locked: ctx.config.lockedPaths,
       defaults: { systemPrompt: DEFAULT_SYSTEM_PROMPT },
-      localEmbeddings: await localEmbeddingsAvailable(),
-      ocr: { available: await ocr.isAvailable(), cudaAvailable: cudaProviderInstalled() },
+      localEmbeddings: false,
+      ocr: { available: await ocr.isAvailable(), cudaAvailable: false },
     }));
 
     app.put(
@@ -206,10 +204,8 @@ export const settingsRoutes =
         },
       },
       async (req) => {
-        const body = { ...req.body.vision };
-        if (body.apiKey === SECRET_MASK) delete body.apiKey;
-        const vision = configSchema.shape.ocr.parse({ ...ctx.cfg.ocr, vision: { ...ctx.cfg.ocr.vision, ...body } }).vision;
-        return testVision(vision);
+        const vision = configSchema.shape.ocr.parse({ ...ctx.cfg.ocr, vision: req.body.vision }).vision;
+        return testVision(vision, ctx.nimi);
       },
     );
 

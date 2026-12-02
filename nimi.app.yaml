@@ -1,0 +1,133 @@
+app_id: io.github.nimiplatform.paperless-ai
+public_slug: paperless-ai
+display_name: Paperless-AI
+version: 4.8.3-nimi.1
+profile: standalone
+manifest_role: submitted-input
+app_access:
+  - runtime.consume
+  - integration.provide
+  - integration.consume
+capability_contract_refs:
+  - text.generate
+  - text.embed
+  - document.ocr
+required_standardized_feature_refs: []
+local_development:
+  electron:
+    host_source_directory: src-electron
+    renderer_origin: http://127.0.0.1:1507
+  web:
+    origin: https://127.0.0.1:4507
+    redirect_uri: https://127.0.0.1:4507/
+    client_id: io.github.nimiplatform.paperless-ai.web.dev
+    realm_environment_id: production
+    realm_url: https://realm.nimi.ai
+    official_web_url: https://nimi.ai
+    command: pnpm run dev:web-renderer
+    local:
+      origin: https://127.0.0.1:4507
+      redirect_uri: https://127.0.0.1:4507/
+      client_id: io.github.nimiplatform.paperless-ai.web.dev
+storage_policy:
+  kind: app-owned-os-storage
+  os_storage_disclosure:
+    - path_pattern: Paperless-AI archive directory in the selected desktop profile
+      purpose: Original documents, derived PDFs, search index, accounts and configuration
+      expected_size_band: Varies with the number and size of archived documents
+    - path_pattern: User-selected archive, watch and export directories
+      purpose: Document import, storage and export
+      expected_size_band: Up to the size of the selected archive
+metadata:
+  summary: Organize documents in a built-in archive or Paperless-ngx, review suggested metadata and ask questions with source citations.
+  author: Clusterzx and Paperless-AI contributors
+  icon: assets/app-icon.png
+  release_notes: RELEASE_NOTES.md
+  homepage_url: https://github.com/nimiplatform/paperless-ai
+  support_url: https://github.com/nimiplatform/paperless-ai/issues
+  storefront:
+    schema_version: 2
+    default_locale: en
+    primary_genre: research-learning
+    secondary_genres: []
+    tag_ids: [local-first, research, text, automation]
+    brand: { accent_color: '#25545C', surface_tone: light }
+    locales:
+      en:
+        display_name: Paperless-AI
+        tagline: Find answers in your document archive
+        summary: Organize scanned and digital documents, review suggested metadata and find the source for an answer.
+        highlights:
+          - id: read
+            title: Read alongside the source
+            description: Keep a document open while asking about a figure or a date.
+            showcase_id: document
+          - id: ask
+            title: Ask the whole archive
+            description: Search document text and follow citations to the originals.
+            showcase_id: archive
+      zh:
+        display_name: Paperless-AI 文档档案库
+        tagline: 从自己的文档中找到有出处的答案
+        summary: 整理扫描件和电子文档，审阅分类建议，打开回答所引用的原件。
+        introduction_file: NIMI_APP.zh.md
+        highlights:
+          - id: read
+            title: 一边读原件，一边核对
+            description: 针对单份文档询问金额或日期，在原文旁核对回答。
+            showcase_id: document
+          - id: ask
+            title: 向整个档案库提问
+            description: 检索档案中的相关段落，从回答打开引用的文档。
+            showcase_id: archive
+    media:
+      icon:
+        default: assets/app-icon.png
+        alt: { en: Paperless-AI leaf, zh: Paperless-AI 蓝色叶片标志 }
+      capsule_wide:
+        default: assets/storefront/capsule.webp
+        alt: { en: Paperless-AI beside a sample invoice, zh: Paperless-AI 与一张示例发票 }
+      hero_banner:
+        default: assets/storefront/hero.webp
+        focal_point: { x: 0.72, y: 0.54 }
+        alt: { en: A sample archive invoice, zh: 档案库中的示例发票 }
+      showcase:
+        - id: document
+          kind: poster
+          target_carrier: desktop
+          is_fictional_sample: true
+          default: assets/storefront/document.webp
+          title: { en: Read the original, zh: 核对原件 }
+          caption: { en: A document chat reads the amount and due date on a sample invoice., zh: 单文档问答读出示例发票的金额和到期日。 }
+          alt: { en: Invoice text beside its chat answer, zh: 发票原文与问答并排展示 }
+        - id: archive
+          kind: poster
+          target_carrier: desktop
+          is_fictional_sample: true
+          default: assets/storefront/archive.webp
+          title: { en: Follow the citation, zh: 查看引用来源 }
+          caption: { en: A hybrid archive search returns an answer with its invoice citation., zh: 混合检索找出相关发票，回答中附有来源。 }
+          alt: { en: Archive answer with the source invoice card, zh: 档案问答与引用的发票卡片 }
+safety_profile:
+  intended_audience: general
+  content_descriptors: []
+  ai:
+    direct_interaction: true
+    interaction_notice: absent
+    risk_features: []
+    subject_notice: not-applicable
+    outputs:
+      - modality: text
+        exposure: publishable
+        publication_control: automatic
+        in_product_notice: absent
+        export_visible_marking: absent
+        machine_readable_marking: absent
+  data_practices:
+    publisher_direct_external_network: true
+    telemetry: []
+    third_party_account: optional
+    user_content_sharing: private
+    commercial_features: []
+    sensitive_data_categories: [health, financial, government-identifier]
+  high_impact_decision_uses: []

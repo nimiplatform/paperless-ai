@@ -260,7 +260,7 @@ async function aiCall<T>(env: EvalEnv, system: string, task: string, cacheKey: s
   const modified = doc.modified ?? '';
   const cached = env.ctx.repos.workflows.cachedAnswer<T>(doc.id, modified, cacheKey);
   if (cached) return { ...cached, cached: true };
-  const res = await env.ctx.llm().complete(
+  const res = await (await env.ctx.llm()).complete(
     [
       { role: 'system', content: system },
       { role: 'user', content: `${task}\n\n${documentBlock(env)}` },

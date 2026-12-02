@@ -8,7 +8,7 @@ beforeEach(async () => {
 });
 afterEach(() => h.close());
 
-function setup(username: string, model = 'test-model') {
+function setup(username: string, responseTokens = 1200) {
   return h.inject({
     method: 'POST',
     url: '/api/setup',
@@ -17,7 +17,7 @@ function setup(username: string, model = 'test-model') {
       password: 'long enough password',
       config: {
         paperless: { url: h.paperless.url, token: h.paperless.token },
-        ai: { provider: 'custom', custom: { baseUrl: h.llm.openaiUrl, model, apiKey: 'sk-setup' } },
+        ai: { provider: 'nimi', responseTokens },
       },
     },
   });
@@ -25,7 +25,7 @@ function setup(username: string, model = 'test-model') {
 
 describe('setup requests at the same time', () => {
   it('creates one account and keeps the configuration that belongs to it', async () => {
-    const [first, second] = await Promise.all([setup('first', 'test-model'), setup('second', 'other-model')]);
+    const [first, second] = await Promise.all([setup('first', 1200), setup('second', 1800)]);
     expect([first.statusCode, second.statusCode].sort()).toEqual([200, 409]);
     const [won, lost] = first.statusCode === 200 ? [first, second] : [second, first];
     expect(lost.json()).toEqual({ error: 'Setup has already been completed' });
@@ -34,7 +34,7 @@ describe('setup requests at the same time', () => {
 
     const users = h.ctx.repos.users.list().map((u) => u.username);
     expect(users).toEqual([won === first ? 'first' : 'second']);
-    expect(h.ctx.cfg.ai.custom.model).toBe(won === first ? 'test-model' : 'other-model');
+    expect(h.ctx.cfg.ai.responseTokens).toBe(won === first ? 1200 : 1800);
     expect(h.ctx.cfg.setupCompleted).toBe(true);
   });
 

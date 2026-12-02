@@ -18,7 +18,6 @@ import { logger } from '../logger.js';
 import { normalizeName } from '../backend/metadata.js';
 import { similarGroups, type SimilarGroup, type SimilarKind } from '../backend/similarNames.js';
 import { aiSimilarGroups } from '../backend/similarAi.js';
-import { aiConfigProblem } from '../ai/factory.js';
 import { describeError } from '../util/http.js';
 
 const log = logger.child({ module: 'metadata' });
@@ -115,8 +114,7 @@ export const metadataRoutes =
             },
           },
           async (req): Promise<{ groups: SimilarMetadataGroup[]; tokens: number }> => {
-            const problem = aiConfigProblem(ctx.cfg.ai);
-            if (problem) throw badRequest(problem);
+
             const groups: SimilarMetadataGroup[] = [];
             let tokens = 0;
             for (const [lib, items] of await editableByLibrary(req.access!, kind, req.body.library)) {

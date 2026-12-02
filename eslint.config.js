@@ -4,11 +4,11 @@ import globals from 'globals';
 import reactHooks from 'eslint-plugin-react-hooks';
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'node_modules/**', 'data/**', 'docs/**', 'test-results/**', 'playwright-report/**'] },
+  { ignores: ['dist/**', 'dist-*/**', '.nimi/**', '.agents/**', 'node_modules/**', 'data/**', 'docs/**', 'test-results/**', 'playwright-report/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['src/server/**/*.{ts,mjs}', 'test/**/*.{ts,mjs}', 'e2e/**/*.{ts,mjs}', '*.ts', '*.js'],
+    files: ['src/server/**/*.{ts,mjs}', 'src-electron/**/*.{ts,cts}', 'scripts/**/*.mjs', 'test/**/*.{ts,mjs}', 'e2e/**/*.{ts,mjs}', '*.ts', '*.js'],
     languageOptions: { globals: { ...globals.node } },
   },
   {

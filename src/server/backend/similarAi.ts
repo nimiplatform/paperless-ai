@@ -42,7 +42,7 @@ interface AiAnswer {
 export async function aiSimilarGroups(ctx: AppContext, items: NamedItem[], kind: SimilarKind, signal?: AbortSignal): Promise<{ groups: SimilarGroup[]; tokens: number }> {
   const sorted = [...items].sort((a, b) => a.name.localeCompare(b.name)).slice(0, MAX_AI_NAMES);
   const byName = new Map(sorted.map((i) => [normalizeName(i.name), i]));
-  const llm = ctx.llm();
+  const llm = await ctx.llm();
   // Union of all groups over the chunks (a name can be in two overlapping chunks).
   const parent = new Map<number, number>();
   const find = (id: number): number => {

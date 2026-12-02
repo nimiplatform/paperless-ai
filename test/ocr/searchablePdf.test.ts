@@ -333,6 +333,24 @@ describe('searchable PDF', () => {
     }
   })();
 
+  it.skipIf(!pdftotext)('keeps the reading order of directed words in Paperless-ngx', async () => {
+    const dir=makeTempDir();
+    try {
+      const page = await PDFDocument.create();
+      page.addPage([842,450.736]);
+      const line:LayoutLine[]=[
+        {text:'Total',readingLine:0,box:[.09369,.69023,.15565,.68371,.15697,.72734,.095,.73387]},
+        {text:'paid:',readingLine:0,box:[.16774,.68423,.2294,.67773,.23103,.73172,.16937,.73822]},
+        {text:'EUR',readingLine:0,box:[.24385,.67551,.30453,.66912,.30583,.71233,.24516,.71872]},
+        {text:'127.40',readingLine:0,box:[.31738,.6685,.40663,.6591,.40794,.70271,.31869,.71211]},
+      ];
+      const result=await makeSearchablePdf(await page.save(),[{lines:line,textChars:0}]);
+      const name=path.join(dir,'invoice.pdf'); fs.writeFileSync(name,result!.data);
+      const text=execFileSync('pdftotext',['-layout','-enc','UTF-8',name,'-'],{encoding:'utf8'});
+      expect(text.trim()).toBe('Total paid: EUR 127.40');
+    } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+  });
+
   it.skipIf(!pdftotext)('gives Paperless-ngx the text (pdftotext, as its parser uses)', async () => {
     const dir = makeTempDir();
     try {

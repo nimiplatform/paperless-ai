@@ -99,13 +99,6 @@ interface Mapping {
 }
 
 const s = (v: string) => v.trim();
-/** OLLAMA_THINK: auto/off/on/low/medium/high, or a boolean. */
-function parseThink(v: string): string | undefined {
-  const value = v.trim().toLowerCase();
-  if (['auto', 'off', 'on', 'low', 'medium', 'high'].includes(value)) return value;
-  const flag = parseBool(value);
-  return flag === undefined ? undefined : flag ? 'on' : 'off';
-}
 const b = (v: string) => parseBool(v);
 const i = (v: string) => parseIntSafe(v);
 
@@ -161,27 +154,6 @@ export const ENV_MAPPINGS: Mapping[] = [
   { env: 'PAPERLESS_AI_OFFICE_IDLE_MINUTES', path: 'archive.builtin.office.idleMinutes', parse: i },
   { env: 'PAPERLESS_AI_OFFICE_TIMEOUT', path: 'archive.builtin.office.timeoutSeconds', parse: i },
 
-  { env: 'AI_PROVIDER', path: 'ai.provider', parse: (v) => v.trim().toLowerCase() },
-  { env: 'OPENAI_API_KEY', path: 'ai.openai.apiKey', parse: s },
-  { env: 'OPENAI_MODEL', path: 'ai.openai.model', parse: s },
-  { env: 'ANTHROPIC_API_KEY', path: 'ai.anthropic.apiKey', parse: s },
-  { env: 'ANTHROPIC_MODEL', path: 'ai.anthropic.model', parse: s },
-  { env: 'ANTHROPIC_BASE_URL', path: 'ai.anthropic.baseUrl', parse: s },
-  { env: 'OLLAMA_API_URL', path: 'ai.ollama.url', parse: s },
-  { env: 'OLLAMA_MODEL', path: 'ai.ollama.model', parse: s },
-  { env: 'OLLAMA_KEEP_ALIVE', path: 'ai.ollama.keepAlive', parse: s },
-  { env: 'OLLAMA_CONTEXT_SIZE', path: 'ai.ollama.contextSize', parse: i },
-  { env: 'OLLAMA_NUM_CTX', path: 'ai.ollama.contextSize', parse: i },
-  { env: 'OLLAMA_THINK', path: 'ai.ollama.think', parse: (v) => parseThink(v) },
-  { env: 'OLLAMA_UNLOAD_WHEN_IDLE', path: 'ai.ollama.unloadWhenIdle', parse: b },
-  { env: 'CUSTOM_BASE_URL', path: 'ai.custom.baseUrl', parse: s },
-  { env: 'CUSTOM_API_KEY', path: 'ai.custom.apiKey', parse: s },
-  { env: 'CUSTOM_MODEL', path: 'ai.custom.model', parse: s },
-  { env: 'CUSTOM_EXTRA_BODY', path: 'ai.custom.extraBody', parse: s },
-  { env: 'AZURE_ENDPOINT', path: 'ai.azure.endpoint', parse: s },
-  { env: 'AZURE_API_KEY', path: 'ai.azure.apiKey', parse: s },
-  { env: 'AZURE_DEPLOYMENT_NAME', path: 'ai.azure.deployment', parse: s },
-  { env: 'AZURE_API_VERSION', path: 'ai.azure.apiVersion', parse: s },
   { env: 'TOKEN_LIMIT', path: 'ai.tokenLimit', parse: i },
   { env: 'RESPONSE_TOKENS', path: 'ai.responseTokens', parse: i },
   { env: 'AI_TEMPERATURE', path: 'ai.temperature', parse: (v) => (Number.isFinite(Number(v)) ? Number(v) : undefined) },
@@ -241,10 +213,6 @@ export const ENV_MAPPINGS: Mapping[] = [
   { env: 'OCR_SEARCHABLE_PDF', path: 'ocr.searchablePdf', parse: b },
   { env: 'OCR_API_SERVER', path: 'ocr.apiServer', parse: b },
   { env: 'OCR_ENGINE', path: 'ocr.engine', parse: (v) => v.trim().toLowerCase() },
-  { env: 'OCR_VISION_PROVIDER', path: 'ocr.vision.provider', parse: (v) => v.trim().toLowerCase() },
-  { env: 'OCR_VISION_URL', path: 'ocr.vision.url', parse: s },
-  { env: 'OCR_VISION_MODEL', path: 'ocr.vision.model', parse: s },
-  { env: 'OCR_VISION_API_KEY', path: 'ocr.vision.apiKey', parse: s },
   { env: 'OCR_VISION_PROMPT', path: 'ocr.vision.prompt', parse: s },
   { env: 'OCR_VISION_TIMEOUT', path: 'ocr.vision.timeoutSeconds', parse: i },
   { env: 'OCR_LANGUAGE', path: 'ocr.language', parse: (v) => v.trim().toLowerCase() },

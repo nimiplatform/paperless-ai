@@ -10,6 +10,8 @@ import type { OcrLine } from './layout.js';
 export type LineBox = [number, number, number, number, number, number, number, number];
 
 export interface LayoutLine {
+  /** Words from one OCR line share this reading-order index and keep their measured quads. */
+  readingLine?: number;
   text: string;
   box: LineBox;
 }

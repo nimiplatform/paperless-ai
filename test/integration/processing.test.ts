@@ -124,10 +124,10 @@ describe('automatic processing', () => {
 
     // ---- the AI request
     const [req] = hh.llm.chatRequests();
-    const body = req.body as { messages: { role: string; content: string }[]; response_format: { json_schema: { schema: { properties: Record<string, unknown> } } } };
+    const body = req.body as { messages: { role: string; content: string }[]; responseFormat: { schema: { properties: Record<string, unknown> } } };
     expect(body.messages[0].role).toBe('system');
     expect(body.messages[1].content).toContain('Original file name: 101.pdf');
-    expect(Object.keys(body.response_format.json_schema.schema.properties)).toContain('custom_fields');
+    expect(Object.keys(body.responseFormat.schema.properties)).toContain('custom_fields');
 
     // ---- history & usage
     const history = await hh.inject({ method: 'GET', url: '/api/history?sort=documentId&order=asc', headers: hh.apiKeyHeaders() });
@@ -136,8 +136,8 @@ describe('automatic processing', () => {
     expect(items[0]).toMatchObject({
       documentId: 101,
       source: 'scan',
-      provider: 'custom',
-      model: 'test-model',
+      provider: 'nimi',
+      model: 'Fixture text',
       title: 'Electricity invoice March 2024',
       correspondent: 'City Power',
       documentType: 'Invoice',
@@ -414,13 +414,13 @@ describe('automatic processing', () => {
     expect(hh.ctx.repos.documents.get(13)).toMatchObject({ status: 'processed' });
   });
 
-  it('falls back to json_object when the provider rejects json_schema', async () => {
+  it('uses the declared JSON object behavior when strict schemas are unavailable', async () => {
     const hh = await harness({ llm: { rejectJsonSchema: true } });
     hh.paperless.addDocument({ id: 10, content: 'Document with enough content to analyse' });
     hh.llm.reply(analysisJson({ title: 'Fallback works' }));
     await scan(hh);
     expect(hh.paperless.docs.get(10)!.title).toBe('Fallback works');
-    expect(hh.llm.chatRequests().map((r) => (r.body!.response_format as { type: string }).type)).toEqual(['json_schema', 'json_object']);
+    expect(hh.llm.chatRequests().map((r) => (r.body!.responseFormat as { type: string }).type)).toEqual(['json-object']);
   });
 
   it('respects restrictions to existing tags, correspondents and document types', async () => {
@@ -439,8 +439,8 @@ describe('automatic processing', () => {
     expect(hh.paperless.patches(1)[0].body).toEqual({ tags: [1, 2], title: 'T' });
 
     // the JSON schema restricts the model to the existing names (the processed tag is never offered)
-    const schema = (hh.llm.chatRequests()[0].body!.response_format as { json_schema: { schema: { properties: Record<string, { enum?: string[]; items?: { enum?: string[] } }> } } })
-      .json_schema.schema;
+    const schema = (hh.llm.chatRequests()[0].body!.responseFormat as { schema: { properties: Record<string, { enum?: string[]; items?: { enum?: string[] } }> } })
+      .schema;
     expect(schema.properties.tags.items!.enum).toEqual(['Invoice']);
     expect(schema.properties.correspondent.enum).toEqual(['ACME', '']);
     expect(schema.properties.document_type.enum).toEqual(['Invoice', '']);
@@ -536,7 +536,7 @@ describe('automatic processing', () => {
     await scan(hh);
     expect(hh.paperless.patches()).toHaveLength(0);
     expect(hh.paperless.docs.get(1)!.title).toBe('Keep me');
-    const schema = (hh.llm.chatRequests()[0].body!.response_format as { json_schema: { schema: { properties: object } } }).json_schema.schema;
+    const schema = (hh.llm.chatRequests()[0].body!.responseFormat as { schema: { properties: object } }).schema;
     expect(Object.keys(schema.properties)).toEqual(['language']);
   });
 
@@ -585,46 +585,19 @@ describe('automatic processing', () => {
     expect(hh.ctx.repos.documents.counts().processed).toBe(8);
   });
 
-  it('works with the Ollama provider', async () => {
-    const hh = await harness({ aiProvider: 'ollama' });
-    hh.paperless.addDocument({ id: 1, content: 'Some content to process with Ollama' });
-    hh.llm.reply({ content: analysisJson({ title: 'From Ollama' }), usage: { prompt_tokens: 50, completion_tokens: 10 } });
+  it('classifies through the Nimi route and retains its token usage', async () => {
+    const hh = await harness();
+    hh.paperless.addDocument({id:1,content:'Invoice for document folders'});
+    hh.llm.reply({content:analysisJson({title:'Classified invoice'}),usage:{prompt_tokens:50,completion_tokens:10}});
     await scan(hh);
-    expect(hh.paperless.docs.get(1)!.title).toBe('From Ollama');
-    const [req] = hh.llm.chatRequests();
-    expect(req.path).toBe('/api/chat');
-    expect((req.body as { format: { type: string } }).format.type).toBe('object');
-    expect(hh.ctx.repos.history.list({}).items[0]).toMatchObject({ provider: 'ollama', model: 'llama3.2', totalTokens: 60 });
+    expect(hh.paperless.docs.get(1)!.title).toBe('Classified invoice');
+    expect(hh.llm.chatRequests()[0].path).toBe('nimi/text.generate');
+    expect(hh.ctx.repos.history.list({}).items[0]).toMatchObject({provider:'nimi',model:'Fixture text',totalTokens:60});
   });
 
-  it('works with the Anthropic provider', async () => {
-    const hh = await harness({ aiProvider: 'anthropic' });
-    hh.paperless.addDocument({ id: 1, content: 'Some content to process with Claude' });
-    hh.llm.reply({ content: analysisJson({ title: 'From Claude', tags: ['Claude'] }), usage: { prompt_tokens: 70, completion_tokens: 12 } });
-    await scan(hh);
-    expect(hh.paperless.docs.get(1)!.title).toBe('From Claude');
-    const [req] = hh.llm.chatRequests();
-    expect(req.path).toBe('/v1/messages');
-    expect(req.body).toMatchObject({ model: 'claude-haiku-4-5', output_config: { format: { type: 'json_schema' } } });
-    expect(hh.ctx.repos.history.list({}).items[0]).toMatchObject({ provider: 'anthropic', model: 'claude-haiku-4-5', totalTokens: 82 });
-  });
 
-  it('uses a fixed Ollama context size and unloads the model once the queue is empty', async () => {
-    const hh = await harness({ aiProvider: 'ollama', config: { ai: { ollama: { contextSize: 8192, unloadWhenIdle: true } } } });
-    hh.paperless.addDocument({ id: 1, content: 'First document for Ollama' });
-    hh.paperless.addDocument({ id: 2, content: 'Second document for Ollama' });
-    await scan(hh);
-    await vi.waitFor(() => expect(hh.llm.requests.filter((r) => r.path === '/api/generate')).toHaveLength(1));
-    expect(hh.llm.requests.find((r) => r.path === '/api/generate')!.body).toEqual({ model: 'llama3.2', keep_alive: 0 });
-    // the model is only unloaded after the last document
-    const paths = hh.llm.requests.map((r) => r.path).filter((p) => p !== '/api/tags');
-    expect(paths).toEqual(['/api/chat', '/api/chat', '/api/generate']);
-    expect(hh.llm.chatRequests().map((r) => (r.body!.options as { num_ctx: number }).num_ctx)).toEqual([8192, 8192]);
 
-    // nothing to do → nothing to unload
-    await scan(hh);
-    expect(hh.llm.requests.filter((r) => r.path === '/api/generate')).toHaveLength(1);
-  });
+
 
   it('works with Paperless-ngx 2.x (API v7, created_date)', async () => {
     const hh = await harness({ paperless: { maxVersion: 7 } });
@@ -703,7 +676,7 @@ describe('webhook', () => {
   });
 
   it('answers 409 when the app is not configured', async () => {
-    const hh = await harness({ config: { ai: { custom: { baseUrl: '' } } } });
+    const hh = await harness({ configured: false });
     const res = await hh.inject({ method: 'POST', url: '/api/webhook/document', headers: hh.apiKeyHeaders(), payload: { document_id: 1 } });
     expect(res.statusCode).toBe(409);
     const scanRes = await hh.inject({ method: 'POST', url: '/api/processing/scan', headers: hh.apiKeyHeaders() });

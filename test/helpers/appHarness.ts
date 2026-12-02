@@ -20,6 +20,7 @@ import { hashPassword, SESSION_COOKIE } from '../../src/server/auth.js';
 import type { AppConfig, DeepPartial } from '../../src/server/config/schema.js';
 import { deepMerge } from '../../src/server/config/store.js';
 import { MockPaperless, type MockPaperlessOptions } from './mockPaperless.js';
+import { testArchiveSession } from './nimiSession.js';
 import { MockLlm, type MockLlmOptions } from './mockLlm.js';
 
 export interface HarnessOptions {
@@ -76,19 +77,13 @@ export function baseConfig(paperless: MockPaperless, llm: MockLlm, opts: Harness
   return {
     setupCompleted: true,
     paperless: { url: paperless.url, token: paperless.token },
-    ai: {
-      provider: opts.aiProvider ?? 'custom',
-      custom: { baseUrl: llm.openaiUrl, model: 'test-model', apiKey: 'sk-test-secret' },
-      ollama: { url: llm.url, model: 'llama3.2' },
-      anthropic: { apiKey: 'sk-ant-test', model: 'claude-haiku-4-5', baseUrl: llm.url },
-      timeoutSeconds: 30,
-    },
+    ai: {provider:'nimi',timeoutSeconds:30},
     // No cron jobs / background syncs in tests – everything is triggered explicitly.
     processing: { automatic: false },
     rag: {
       enabled: true,
       autoSync: false,
-      embeddingProvider: embedding,
+      embeddingProvider: embedding === 'none' ? 'none' : 'nimi',
       embeddingModel: embedding === 'none' ? '' : 'mock-embed',
     },
   };
@@ -98,7 +93,7 @@ export async function createHarness(opts: HarnessOptions = {}): Promise<Harness>
   const paperless = await new MockPaperless(opts.paperless).start();
   const llm = await new MockLlm(opts.llm).start();
   const dataDir = makeTempDir();
-  const ctx = new AppContext({ dataDir, env: opts.env ?? {}, memoryDb: opts.memoryDb ?? true });
+  const ctx = new AppContext({ dataDir, nimi:testArchiveSession(llm), env: opts.env ?? {}, memoryDb: opts.memoryDb ?? true });
 
   const configured = opts.configured ?? true;
   const base: DeepPartial<AppConfig> = configured

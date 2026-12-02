@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { applyDocumentPrompt, applyQueryPrompt, autoEmbeddingPrompts, promptTemplate } from '../../src/shared/embeddingPrompts.js';
-import { legacyEmbeddingPrompts } from '../../src/server/ai/factory.js';
 
 const REPRESENT = 'Represent this sentence for searching relevant passages: ';
 const QWEN = 'Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:';
@@ -34,11 +33,6 @@ describe('embedding prompts', () => {
       for (const [model, query, document] of cases) expect(autoEmbeddingPrompts(provider, model), `${provider} ${model}`).toEqual({ query, document });
     }
     expect(autoEmbeddingPrompts('none', 'mxbai-embed-large')).toEqual({ query: '', document: '' });
-  });
-
-  it('gives the built-in local model exactly the prompts it had before', () => {
-    const models = ['Xenova/multilingual-e5-small', 'Xenova/multilingual-e5-base', 'nomic-ai/nomic-embed-text-v1.5', 'mixedbread-ai/mxbai-embed-large-v1', 'Xenova/bge-m3', 'Snowflake/snowflake-arctic-embed-m-v1.5'];
-    for (const model of models) expect(autoEmbeddingPrompts('local', model), model).toEqual(legacyEmbeddingPrompts('local', model));
   });
 
   it('puts questions and passages into prompts and templates', () => {

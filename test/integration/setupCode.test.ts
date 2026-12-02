@@ -25,7 +25,7 @@ describe('setup code', () => {
     const file = path.join(h.ctx.dataDir, 'setup-code');
     const code = fs.readFileSync(file, 'utf8').trim();
     expect(code).toMatch(/^[A-Z2-9]{12}$/);
-    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect(fs.statSync(file).mode & 0o777).toBe(0o600);
 
     const session = (await h.inject({ method: 'GET', url: '/api/session' })).json();
     expect(session).toMatchObject({ needsUser: true, setupCode: true });
@@ -66,7 +66,7 @@ describe('setup code', () => {
     h = await createHarness({
       config: {
         paperless: { url: '', token: '' },
-        ai: { provider: 'ollama', custom: { apiKey: '' }, anthropic: { apiKey: '' } },
+        ai: { provider: 'nimi' },
       },
     });
     expect((await h.inject({ method: 'GET', url: '/api/session' })).json().setupCode).toBe(false);

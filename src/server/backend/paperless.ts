@@ -196,7 +196,7 @@ export class PaperlessBackend implements DocumentBackend {
     if (!data) return { status: 'rejected', reason: 'No file content' };
     const meta = this.opts.metadata();
     const form = new FormData();
-    form.append('document', new Blob([data], { type: file.mimeType || 'application/octet-stream' }), file.filename);
+    form.append('document', new Blob([new Uint8Array(data)], { type: file.mimeType || 'application/octet-stream' }), file.filename);
     if (hints.title) form.append('title', hints.title);
     if (hints.created) form.append('created', hints.created);
     if (hints.archiveSerialNumber != null) form.append('archive_serial_number', String(hints.archiveSerialNumber));

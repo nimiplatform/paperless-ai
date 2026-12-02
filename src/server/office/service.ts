@@ -99,11 +99,17 @@ class ProcessEngine implements OfficeEngine {
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
       // Not the options of this process (a debugger, loaders of the development server).
       execArgv: [],
-      env: { ...process.env, NODE_OPTIONS: '' },
+      env: Object.fromEntries([
+        ...['SystemRoot','WINDIR','TEMP','TMP','TMPDIR','HOME','PATH'].flatMap(key =>
+          process.env[key] ? [[key, process.env[key]!]] : []),
+        ['LANG','C.UTF-8'], ['ELECTRON_RUN_AS_NODE','1'],
+      ]),
     });
     this.child = child;
-    const keep = (chunk: Buffer) => {
-      this.output.push(chunk.toString('utf8'));
+    child.stdout?.setEncoding('utf8');
+    child.stderr?.setEncoding('utf8');
+    const keep = (chunk: string) => {
+      this.output.push(chunk);
       if (this.output.length > 50) this.output.splice(0, this.output.length - 50);
     };
     child.stdout?.on('data', keep);
