@@ -53,19 +53,14 @@ type ArchiveModule = {
     nimi: { services: BusinessServices; signal: AbortSignal };
   }): Promise<Archive>;
 };
-let sharing: Promise<Awaited<ReturnType<typeof import('./archive-provider.js').offerArchive>>> | undefined;
-let shareController: AbortController | undefined;
-function stopSharing() {
-  shareController?.abort();
-  shareController = undefined;
-  sharing = undefined;
-}
+const { ArchiveSharing } = await import('./archive-provider.js');
+const sharing = new ArchiveSharing();
 let scope: AbortController | undefined;
 let archive: Promise<Archive> | undefined;
 let closing = Promise.resolve();
 let shellServer: Archive | undefined;
 function closeArchive() {
-  stopSharing();
+  void sharing.stop();
   scope?.abort();
   scope = undefined;
   if (archive)
@@ -117,31 +112,11 @@ void app.whenReady().then(async () => {
       'archive.share': async ({ payload }) => {
         if (Object.keys(payload).length !== 1 || typeof payload.key !== 'string' || !payload.key.trim() || !scope || !archive)
           throw new Error('A personal Paperless archive key is required');
-        if (sharing) throw new Error('Web access is already active');
-        const controller = new AbortController();
-        shareController = controller;
-        const signal = AbortSignal.any([controller.signal, scope.signal]);
-        const { url } = await archive;
-        const { offerArchive } = await import('./archive-provider.js');
-        signal.throwIfAborted();
-        const started = offerArchive(bridge.services.integration, url, payload.key, signal);
-        sharing = started;
-        try {
-          const provider = await started;
-          void provider.ended
-            .catch(() => undefined)
-            .finally(() => {
-              if (sharing === started) stopSharing();
-            });
-          signal.throwIfAborted();
-          return { active: true };
-        } catch (error) {
-          if (sharing === started) stopSharing();
-          throw error;
-        }
+        await sharing.start(bridge.services.integration, archive, payload.key, scope.signal);
+        return { active: true };
       },
       'archive.unshare': async () => {
-        stopSharing();
+        await sharing.stop();
         return { active: false };
       },
       'archive.open': async ({ payload }) => {

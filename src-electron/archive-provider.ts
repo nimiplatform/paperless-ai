@@ -14,7 +14,32 @@ const allowed = new Map([
   ['delete_document', 'write'],
 ]);
 
-export async function offerArchive(
+export class ArchiveSharing {
+  private controller?: AbortController;
+  private ended = Promise.resolve();
+
+  async start(client: NimiLocalAppIntegrationClient, archive: Promise<{ url: string }>, key: string, lifetime: AbortSignal) {
+    if (this.controller) throw new Error('Web access is already active');
+    this.controller = new AbortController();
+    const signal = AbortSignal.any([this.controller.signal, lifetime]);
+    const started = archive.then(({ url }) => {
+      signal.throwIfAborted();
+      return offerArchive(client, url, key, signal);
+    });
+    this.ended = started.then((provider) => provider.ended).catch(() => undefined).finally(() => {
+      this.controller = undefined;
+    });
+    await started;
+    signal.throwIfAborted();
+  }
+
+  stop() {
+    this.controller?.abort();
+    return this.ended;
+  }
+}
+
+async function offerArchive(
   client: NimiLocalAppIntegrationClient,
   url: string,
   archiveToken: string,
