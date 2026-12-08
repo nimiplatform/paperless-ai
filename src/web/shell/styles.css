@@ -1,7 +1,208 @@
-@import "@nimiplatform/kit/ui/styles.css";
-@import "@nimiplatform/kit/ui/themes/light.css";
-@import "@nimiplatform/kit/ui/themes/nimi-accent.css";
 @import "tailwindcss";
-@source "../../../node_modules/@nimiplatform/kit/dist/**/*.{js,mjs}";
 
-html, body, #root { height: 100%; margin: 0; }
+:root {
+  --paperless-bg: #ffffff;
+  --paperless-fg: #162426;
+  --paperless-muted: #425a5d;
+  --paperless-header-bg: #f8fbfa;
+  --paperless-border: #ccd8d5;
+  --paperless-field-border: #829891;
+  --paperless-primary-bg: #25545c;
+  --paperless-primary-fg: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paperless-bg: #121718;
+    --paperless-fg: #e7f0ef;
+    --paperless-muted: #9eb3b0;
+    --paperless-header-bg: #182022;
+    --paperless-border: #2c3a3c;
+    --paperless-field-border: #536966;
+    --paperless-primary-bg: #a4d9df;
+    --paperless-primary-fg: #122c37;
+  }
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  background: var(--paperless-bg);
+  color: var(--paperless-fg);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.paperless-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+}
+
+.paperless-main {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+}
+
+.paperless-waiting {
+  margin: 1rem;
+  color: var(--paperless-muted);
+}
+
+.paperless-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .6rem clamp(.75rem, 3vw, 2rem);
+  border-bottom: 1px solid var(--paperless-border);
+  background: var(--paperless-header-bg);
+  flex-shrink: 0;
+}
+
+.paperless-brand, .paperless-header-actions, .paperless-query-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem;
+}
+
+.paperless-brand {
+  font-weight: 650;
+}
+
+.paperless-header-actions {
+  margin-inline-start: auto;
+}
+
+.paperless-workspace {
+  width: min(100%, 62rem);
+  margin-inline: auto;
+  padding: clamp(1.25rem, 4vw, 3.75rem);
+  display: grid;
+  gap: 1rem;
+}
+
+.paperless-workspace-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .875rem 1.5rem;
+  margin-bottom: .5rem;
+}
+
+.paperless-workspace h1 {
+  margin: 0 0 .5rem;
+  font-size: clamp(1.7rem, 3vw, 2.35rem);
+  letter-spacing: -.025em;
+  font-weight: 650;
+}
+
+.paperless-workspace h2 {
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.paperless-workspace p {
+  max-width: 68ch;
+}
+
+.paperless-query, .paperless-results, .paperless-notice {
+  border: 1px solid var(--paperless-border);
+  border-radius: .875rem;
+  padding: clamp(.9rem, 2vw, 1.5rem);
+}
+
+.paperless-query, .paperless-results {
+  display: grid;
+  gap: .875rem;
+  overflow-wrap: anywhere;
+}
+
+.paperless-query label {
+  font-weight: 600;
+}
+
+.paperless-query select, .paperless-query textarea {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--paperless-field-border);
+  border-radius: .5rem;
+  padding: .7rem .8rem;
+  font: inherit;
+  color: inherit;
+  background: var(--paperless-bg);
+}
+
+.paperless-query select {
+  margin-top: .5rem;
+}
+
+.paperless-query textarea {
+  resize: vertical;
+}
+
+.paperless-button, .paperless-source {
+  border: 1px solid var(--paperless-field-border);
+  border-radius: .45rem;
+  min-height: 2.55rem;
+  padding: .45rem .85rem;
+  color: inherit;
+  background: var(--paperless-bg);
+  cursor: pointer;
+}
+
+.paperless-button {
+  justify-self: start;
+}
+
+.paperless-primary {
+  background: var(--paperless-primary-bg);
+  color: var(--paperless-primary-fg);
+  border-color: var(--paperless-primary-bg);
+}
+
+.paperless-button:not(:disabled):hover, .paperless-source:not(:disabled):hover {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.paperless-button:disabled, .paperless-source:disabled {
+  opacity: .56;
+  cursor: default;
+}
+
+.paperless-button:focus-visible, .paperless-source:focus-visible, .paperless-query textarea:focus-visible, .paperless-query select:focus-visible {
+  outline: 2px solid #478d98;
+  outline-offset: 2px;
+}
+
+.paperless-result-text {
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.paperless-results ul {
+  display: grid;
+  gap: .4rem;
+  list-style: none;
+  padding: 0;
+}
+
+.paperless-source {
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
+@media (min-width: 900px) {
+  .paperless-workspace:has(> .paperless-results + .paperless-results) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .paperless-workspace-heading, .paperless-query, .paperless-notice {
+    grid-column: 1 / -1;
+  }
+}

@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
-import { createDesktopNimiAppSession } from '@nimiplatform/kit/auth/app/desktop';
-import { installNimiShellRuntimeBridge, invokeShell } from '@nimiplatform/kit/shell/renderer/bridge';
+import {
+  ensureNimiShellMounted,
+  invokeShell,
+  listenShell,
+  type NimiAppScope,
+} from '@nimiplatform/app-shell/runtime';
 import { mountArchive } from './mount';
-import type { NimiAppScope } from '@nimiplatform/kit/core/app-session';
 
 function DesktopArchive({ scope }: { scope: NimiAppScope }) {
   const [key, setKey] = useState('');
@@ -12,21 +15,21 @@ function DesktopArchive({ scope }: { scope: NimiAppScope }) {
   const [url, setUrl] = useState('');
   const [error, setError] = useState('');
   useEffect(() => {
-    let active = true;
+    let alive = true;
     invokeShell<{ url: string }>('archive.open', {}).then(
       (result) => {
-        if (active && !scope.signal.aborted) setUrl(result.url);
+        if (alive && !scope.signal.aborted) setUrl(result.url);
       },
       (cause) => {
-        if (active) setError(String(cause));
+        if (alive) setError(String(cause));
       },
     );
     return () => {
-      active = false;
+      alive = false;
     };
   }, [scope]);
-  if (error) return <p role="alert">{error}</p>;
-  if (!url) return <p role="status">Opening your archive…</p>;
+  if (error) return <p className="paperless-waiting" role="alert">{error}</p>;
+  if (!url) return <p className="paperless-waiting" role="status">Opening your archive…</p>;
   return (
     <div className="flex h-full flex-col">
       <details className="border-b px-3 py-1">
@@ -77,5 +80,23 @@ function DesktopArchive({ scope }: { scope: NimiAppScope }) {
   );
 }
 
-installNimiShellRuntimeBridge();
-mountArchive(createDesktopNimiAppSession(), true, (view) => view.scope && <DesktopArchive scope={view.scope} />);
+if (typeof document !== 'undefined' && !document.getElementById('nimi-shell-bootstrap')) {
+  const script = document.createElement('script');
+  script.type = 'application/json';
+  script.id = 'nimi-shell-bootstrap';
+  script.textContent = JSON.stringify(__PAPERLESS_DESKTOP_BOOTSTRAP__);
+  (document.head ?? document.documentElement).appendChild(script);
+}
+
+const shell = ensureNimiShellMounted(document);
+const unlistenMenu = listenShell('nimi.chrome.command', (event) => {
+  const commandId = (event.payload as { commandId?: unknown } | null)?.commandId;
+  if (commandId === 'app.nimi-account' && shell?.session?.account?.kind === 'home-managed') {
+    void shell.session.account.openAccountOwner();
+  }
+});
+const dispose = mountArchive(true, (view) => view.scope && <DesktopArchive scope={view.scope} />);
+import.meta.hot?.dispose(() => {
+  void unlistenMenu.then((stop) => stop()).catch(() => undefined);
+  dispose();
+});
