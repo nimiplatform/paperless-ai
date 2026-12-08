@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import type { NimiAppWebView } from '@nimiplatform/app-shell';
 import { language, mountArchive } from './mount';
@@ -106,6 +106,19 @@ function WebArchive({ view, openModels }: { view: NimiAppWebView; openModels: (s
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+
+  const chooseArchive = useCallback((value: string) => {
+    selectedRef.current = value;
+    select(value);
+    setReply(null);
+    setHits(null);
+    setDocument(null);
+    setError('');
+    setNotice('');
+    setRetained(false);
+  }, []);
 
   useEffect(() => {
     if (!scope) return;
@@ -116,14 +129,18 @@ function WebArchive({ view, openModels }: { view: NimiAppWebView; openModels: (s
       if (!active || scope.signal.aborted) return;
       const rows = catalog.filter(row => row.available && row.integrationId === integrationId);
       setTargets(rows);
-      select(previous => rows.some(row => row.targetRef === previous) ? previous : rows.length === 1 ? rows[0].targetRef : '');
+      const previous = selectedRef.current;
+      const next = rows.some(row => row.targetRef === previous)
+        ? previous
+        : rows.length === 1 ? rows[0].targetRef : '';
+      if (next !== previous) chooseArchive(next);
     }).catch(() => {
       if (active && !scope.signal.aborted) setError(copy.error);
     }).finally(() => {
       if (active && !scope.signal.aborted) setLoading(false);
     });
     return () => { active = false; };
-  }, [scope, refresh]);
+  }, [scope, refresh, chooseArchive]);
 
   const target = targets.find(row => row.targetRef === selected);
   const canAsk = target?.permittedOperations.includes(operationName('ask_documents'));
@@ -152,15 +169,6 @@ function WebArchive({ view, openModels }: { view: NimiAppWebView; openModels: (s
 
   useEffect(() => { if (!scope) setBusy(false); }, [scope]);
 
-  function chooseArchive(value: string) {
-    select(value);
-    setReply(null);
-    setHits(null);
-    setDocument(null);
-    setError('');
-    setNotice('');
-    setRetained(false);
-  }
   const permitted = (operation: Operation) => !!scope && !loading && !!target?.permittedOperations.includes(operationName(operation));
 
   async function run(operation: Operation, id?: number) {
