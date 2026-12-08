@@ -1,18 +1,40 @@
+schema_version: 2
 app_id: io.github.nimiplatform.paperless-ai
 public_slug: paperless-ai
-display_name: Paperless-AI
-version: 4.8.3-nimi.1
 profile: standalone
 manifest_role: submitted-input
+carriers:
+  - native
+  - web
+surface_tone: auto
+access_mode: auth-required
+locales:
+  en:
+    display_name: Paperless-AI
+    summary: Organize scanned and digital documents, review suggested metadata and find the source for an answer.
+  zh:
+    display_name: Paperless-AI 文档档案库
+    summary: 整理扫描件和电子文档，审阅分类建议，打开回答所引用的原件。
 app_access:
   - runtime.consume
   - integration.provide
   - integration.consume
-capability_contract_refs:
-  - text.generate
-  - text.embed
-  - document.ocr
-required_standardized_feature_refs: []
+ai_slots:
+  - slot_id: main
+    capability_contract: text.generate
+    label: Classification & Chat
+    description: Analyze documents, suggest metadata, answer archive questions and transcribe scans.
+    required: true
+  - slot_id: embed
+    capability_contract: text.embed
+    label: Archive Embeddings
+    description: Embedding model for semantic search across indexed archive passages.
+    required: false
+  - slot_id: ocr
+    capability_contract: document.ocr
+    label: Document OCR
+    description: Extract text and word positions from scanned PDFs and images.
+    required: false
 local_development:
   electron:
     host_source_directory: src-electron
@@ -38,8 +60,20 @@ storage_policy:
     - path_pattern: User-selected archive, watch and export directories
       purpose: Document import, storage and export
       expected_size_band: Up to the size of the selected archive
+build:
+  output_dir: dist-web
+  build_command: pnpm run build:web
+  test_command: pnpm run test
+  targets:
+    windows-x86_64:
+      payload_path: dist-electron-package/paperless-ai-shell-win32-x64
+      runtime_entry: payload/paperless-ai-shell.exe
+      build_command: pnpm run build:electron:production
+    macos-aarch64:
+      payload_path: dist-electron-package/paperless-ai-shell-darwin-arm64
+      runtime_entry: payload/paperless-ai-shell.app/Contents/MacOS/paperless-ai-shell
+      build_command: pnpm run build:electron:production
 metadata:
-  summary: Organize documents in a built-in archive or Paperless-ngx, review suggested metadata and ask questions with source citations.
   author: Clusterzx and Paperless-AI contributors
   icon: assets/app-icon.png
   release_notes: RELEASE_NOTES.md
@@ -54,9 +88,7 @@ metadata:
     brand: { accent_color: '#25545C', surface_tone: light }
     locales:
       en:
-        display_name: Paperless-AI
         tagline: Find answers in your document archive
-        summary: Organize scanned and digital documents, review suggested metadata and find the source for an answer.
         highlights:
           - id: read
             title: Read alongside the source
@@ -67,9 +99,7 @@ metadata:
             description: Search document text and follow citations to the originals.
             showcase_id: archive
       zh:
-        display_name: Paperless-AI 文档档案库
         tagline: 从自己的文档中找到有出处的答案
-        summary: 整理扫描件和电子文档，审阅分类建议，打开回答所引用的原件。
         introduction_file: NIMI_APP.zh.md
         highlights:
           - id: read
@@ -89,7 +119,7 @@ metadata:
         alt: { en: Paperless-AI beside a sample invoice, zh: Paperless-AI 与一张示例发票 }
       hero_banner:
         default: assets/storefront/hero.webp
-        focal_point: { x: 0.72, y: 0.54 }
+        focal_point: { x: 0.76, y: 0.53 }
         alt: { en: A sample archive invoice, zh: 档案库中的示例发票 }
       showcase:
         - id: document
@@ -108,6 +138,14 @@ metadata:
           title: { en: Follow the citation, zh: 查看引用来源 }
           caption: { en: A hybrid archive search returns an answer with its invoice citation., zh: 混合检索找出相关发票，回答中附有来源。 }
           alt: { en: Archive answer with the source invoice card, zh: 档案问答与引用的发票卡片 }
+        - id: web-archive
+          kind: poster
+          target_carrier: hosted-web
+          is_fictional_sample: true
+          default: assets/storefront/web-archive.webp
+          title: { en: Check an answer in your browser, zh: 在浏览器核对回答 }
+          caption: { en: Ask about a sample invoice and open the source text beside the answer., zh: 向档案询问示例发票，在回答旁打开所引用的文档文字。 }
+          alt: { en: Paperless-AI web archive showing a cited answer and the original sample invoice text, zh: Paperless-AI 网页档案并排显示带引用的回答与示例发票原文 }
 safety_profile:
   intended_audience: general
   content_descriptors: []

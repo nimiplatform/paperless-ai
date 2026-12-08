@@ -21,6 +21,14 @@ This fork starts from [Clusterzx's Paperless-AI 4.8.2](https://github.com/cluste
 
 Clusterzx v4.8.4 (`7442c9184b`) is merged into the Nimi branch. The current workspace lock selects App Tools 0.16.0-rc.36, SDK 0.24.0-rc.19, Kit and its Windows native package 0.24.0-rc.31, and Nimi Coding 0.7.1. Install from the frozen lock for desktop development.
 
+The current Windows Electron run used the existing archive registration. RTP-4 answered an invoice question with its source citation, and reopening the same registration restored the conversation. Nimi document OCR reread a scanned invoice and preserved its equally scored text. Vision OCR read the amount and date on the printed A4 sample with Gemini 3.1 Flash Lite. The original RTP-4 selection was restored. The external Paperless-ngx service was offline during this run.
+
+### Same-machine Web development
+
+From this checkout, use the default Web entry with the source Home already running. Keep the desktop archive open and grant only Search documents, Read a document and Ask the archive to the Web development registration. The Web connection control handles retries and sign-out, and the Model settings panel uses the shared Nimi model configuration.
+
+This Windows run confirmed cancel and sign-in, primary-PC WebRTC, a cited answer from the built-in sample archive, opening its source text, refresh, retained drafts during browser page suspension, sign-out and sign-in without restarting the CLI, and a Home Stop followed by a restart at the same origin. Home Stop ended the Web session and a new sign-in restored the explicitly retained answer. The original sample archive and its account remain on the primary PC. This run did not exercise a live Paperless-ngx server or hosted deployment.
+
 ### Prior desktop acceptance with the Paperless-specific package build
 
 On Windows x64, `4.8.3-nimi.1` was tested with Node 24.22.3, pnpm 10.34.7, Vite 8.3.8, Electron 45.4.1, App Tools 0.16.0-rc.36 and Nimi Coding 0.7.1. The frozen development lock uses complete package archives in `.nimi/local/packages`. The SDK is 0.24.0-rc.18.paperless.b2fe93573. Kit and its Windows native package are 0.24.0-rc.31.paperless.b2fe93573. The source Home supplies its matching supervised development carrier. The Runtime includes the directed OCR result, CPU profile verification and protected document Job projection from Nimi commits `b2fe93573`, `066cb208e` and `d6a7301c7`.
