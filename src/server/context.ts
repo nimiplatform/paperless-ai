@@ -191,9 +191,10 @@ export class AppContext {
 
   async llm(model?: string | null): Promise<LlmClient> {
     const session = this.nimi;
-    const snapshot = await session.services.aiConfig.get(model ? {configRef:model} : undefined);
+    const slotId = model || 'main';
+    const snapshot = await session.services.aiConfig.get({ slotId });
     session.signal.throwIfAborted();
-    return new NimiLlmClient(session, this.cfg.ai.tokenLimit, this.cfg.ai.timeoutSeconds * 1000, snapshot, model || undefined);
+    return new NimiLlmClient(session, this.cfg.ai.tokenLimit, this.cfg.ai.timeoutSeconds * 1000, snapshot, slotId);
   }
 
   async aiInfo() { const {provider,model}=await this.llm();return {provider,model}; }

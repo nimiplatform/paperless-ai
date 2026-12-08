@@ -20,7 +20,6 @@ try {
 
 const {
   createNimiElectronAppChromeHost,
-  createNimiElectronAppChromeWindowOptions,
   isAllowedElectronRendererUrl,
   registerNimiElectronAppAssetProtocolScheme,
   registerNimiElectronAppBridge,
@@ -91,6 +90,7 @@ void app.whenReady().then(async () => {
   }
   chromeHost = createNimiElectronAppChromeHost({
     metadata: { name: 'Paperless-AI', version: app.getVersion() },
+    titleBarStyle: 'native',
     allowedRendererUrls,
     app,
     appCommands: [{ id: 'app.nimi-account', menu: 'file', labels: { en: 'Nimi account', zh: 'Nimi 账号' } }],
@@ -184,7 +184,6 @@ function resetAccountScopedRenderer(): void {
 
 async function createMainWindow(): Promise<void> {
   const window = new BrowserWindow({
-    ...createNimiElectronAppChromeWindowOptions(),
     width: 1180,
     height: 780,
     minWidth: 360,

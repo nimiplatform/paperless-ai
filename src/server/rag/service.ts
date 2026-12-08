@@ -214,7 +214,7 @@ export class RagService extends EventEmitter<{ status: [RagStatus] }> {
           signal.throwIfAborted();
           const inputs = texts.slice(i, i + 16);
           const { output } = await services.ai.scenario.execute({ type: 'text-embed', inputs,
-            purpose: kind === 'query' ? 'retrieval-query' : 'retrieval-document' }, { signal });
+            purpose: kind === 'query' ? 'retrieval-query' : 'retrieval-document' }, { signal, selection: { slotId: 'embed' } });
           signal.throwIfAborted();
           if (output.type !== 'text-embed' || !output.spaceId || output.vectors.length !== inputs.length)
             throw new Error('Invalid archive embedding result');

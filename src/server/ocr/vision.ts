@@ -58,12 +58,15 @@ export async function readPageImage(
       messages: [
         {
           role: 'user',
-          text: v.prompt.trim() || DEFAULT_VISION_PROMPT,
-          parts: [{ type: 'artifact-ref', artifactId, mediaType: 'image/png' }],
+          text: '',
+          parts: [
+            { type: 'text', text: v.prompt.trim() || DEFAULT_VISION_PROMPT },
+            { type: 'artifact-ref', artifactId, mediaType: 'image/png' },
+          ],
         },
       ],
     },
-    { signal },
+    { signal, selection: { slotId: 'main' } },
   );
   signal.throwIfAborted();
   if (output.type !== 'text-generate' || output.finishReason !== 'stop') throw new Error('Nimi did not finish reading the page');

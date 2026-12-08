@@ -1,7 +1,7 @@
 import type { NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/electron/main';
-import type { NimiAIConfigSnapshot } from '@nimiplatform/sdk/ai';
+import type { NimiAIConfigSnapshot, NimiAppAIConfigSelection } from '@nimiplatform/sdk/ai';
 import { AiError } from './types.js';
-import type { NimiLocalAppTextTurnInput } from '@nimiplatform/sdk/app';
+import type { NimiLocalAppTextTurnSpecInput } from '@nimiplatform/sdk/app';
 import type { ChatMessage, CompletionOptions, LlmClient, Usage, StreamChunk } from './types.js';
 
 export interface ArchiveSession {
@@ -25,7 +25,7 @@ export class NimiLlmClient implements LlmClient {
     limit: number,
     private readonly timeoutMs: number,
     private readonly snapshot: NimiAIConfigSnapshot,
-    private readonly configRef?: string,
+    private readonly slotId = 'main',
   ) {
     this.selection = snapshot.effectiveSelections.find((s) => s.capabilityContract === 'text.generate');
     const resource = this.selection?.resource;
@@ -37,19 +37,38 @@ export class NimiLlmClient implements LlmClient {
           : resource?.oneofKind === 'external'
             ? resource.external.target.displayName
             : '';
-    this.contextWindow = Math.min(limit, this.selection?.contextWindowTokens ?? limit);
+    this.contextWindow = Math.min(limit, this.selection?.capabilityProfile?.contextWindowTokens ?? limit);
   }
 
-  private turn(messages: ChatMessage[], opts: CompletionOptions, streaming: boolean): NimiLocalAppTextTurnInput {
-    let responseFormat: NimiLocalAppTextTurnInput['responseFormat'];
+  private configSelection(): NimiAppAIConfigSelection {
+    if (this.snapshot.record) {
+      return {
+        slotId: this.snapshot.record.slotId,
+        expectedRevision: this.snapshot.record.revision,
+        ...(this.selection?.resource?.oneofKind === 'local' && this.selection.localLoadoutRevision
+          ? {
+              expectedLocalLoadoutRef: this.selection.resource.local.loadoutRef,
+              expectedLocalLoadoutRevision: this.selection.localLoadoutRevision,
+            }
+          : {}),
+      };
+    }
+    return { slotId: this.slotId };
+  }
+
+  private turnSpec(messages: ChatMessage[], opts: CompletionOptions, streaming: boolean): NimiLocalAppTextTurnSpecInput {
+    let responseFormat: NimiLocalAppTextTurnSpecInput['responseFormat'];
     if (opts.jsonSchema || opts.json) {
-      const support = this.selection?.structuredOutput;
+      const support =
+        this.selection?.capabilityProfile?.detail?.oneofKind === 'text'
+          ? this.selection.capabilityProfile.detail.text.structuredOutput
+          : undefined;
       if (opts.jsonSchema && (streaming ? support?.strictJsonSchemaStream : support?.strictJsonSchemaSync)) {
         responseFormat = {
           type: 'json-schema',
           name: opts.jsonSchema.name,
           strict: true,
-          schema: opts.jsonSchema.schema as NonNullable<NimiLocalAppTextTurnInput['responseFormat']>['schema'],
+          schema: opts.jsonSchema.schema as NonNullable<NimiLocalAppTextTurnSpecInput['responseFormat']>['schema'],
         };
       } else if (streaming ? support?.jsonObjectStream : support?.jsonObjectSync) {
         responseFormat = { type: 'json-object' };
@@ -58,22 +77,6 @@ export class NimiLlmClient implements LlmClient {
     }
     return {
       messages: messages.map(({ role, content }) => ({ role, text: content })),
-      ...(this.snapshot.record
-        ? {
-            configuration: {
-              configRef: this.snapshot.record.configRef,
-              expectedRevision: this.snapshot.record.revision,
-              ...(this.selection?.resource?.oneofKind === 'local' && this.selection.localLoadoutRevision
-                ? {
-                    expectedLocalLoadoutRef: this.selection.resource.local.loadoutRef,
-                    expectedLocalLoadoutRevision: this.selection.localLoadoutRevision,
-                  }
-                : {}),
-            },
-          }
-        : this.configRef
-          ? { configuration: { configRef: this.configRef } }
-          : {}),
       ...(opts.maxTokens === undefined ? {} : { maxTokens: opts.maxTokens }),
       ...(opts.temperature === undefined ? {} : { temperature: opts.temperature }),
       ...(responseFormat ? { responseFormat } : {}),
@@ -93,7 +96,10 @@ export class NimiLlmClient implements LlmClient {
     signal.throwIfAborted();
     const started = Date.now();
     const { output } = await this.session.services.ai.scenario
-      .execute({ type: 'text-generate', ...this.turn(messages, opts, false) }, { signal })
+      .execute(
+        { type: 'text-generate', ...this.turnSpec(messages, opts, false) },
+        { signal, selection: this.configSelection() },
+      )
       .catch((error: unknown) => {
         if (
           error &&
@@ -123,7 +129,10 @@ export class NimiLlmClient implements LlmClient {
   async *stream(messages: ChatMessage[], opts: CompletionOptions = {}): AsyncGenerator<StreamChunk> {
     const signal = this.signal(opts);
     signal.throwIfAborted();
-    const stream = await this.session.services.ai.text.streamTurn(this.turn(messages, opts, true));
+    const stream = await this.session.services.ai.text.streamTurn({
+      ...this.turnSpec(messages, opts, true),
+      selection: this.configSelection(),
+    });
     const cancel = () => {
       void stream.cancel().catch(() => undefined);
     };
@@ -151,11 +160,11 @@ export class NimiLlmClient implements LlmClient {
     const snapshot = await this.session.services.aiConfig.get({ includeRecords: true });
     this.session.signal.throwIfAborted();
     signal?.throwIfAborted();
-    return (snapshot.records ?? []).map((record) => record.configRef);
+    return (snapshot.records ?? []).map((record) => record.slotId);
   }
 
   async ping(signal?: AbortSignal) {
-    const snapshot = await this.session.services.aiConfig.get(this.configRef ? { configRef: this.configRef } : undefined);
+    const snapshot = await this.session.services.aiConfig.get({ slotId: this.slotId });
     this.session.signal.throwIfAborted();
     signal?.throwIfAborted();
     if (!snapshot.effectiveSelections.some((s) => s.capabilityContract === 'text.generate' && s.state === 'ready'))

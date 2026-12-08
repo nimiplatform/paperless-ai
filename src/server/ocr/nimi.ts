@@ -34,11 +34,14 @@ export class NimiPageOcr implements OcrEngine {
         .toBuffer();
       const { artifactId } = await ai.artifacts.upload({ mimeType: 'image/png', bytes: png });
       signal.throwIfAborted();
-      const { job } = await ai.scenarioJobs.submit({
-        type: 'document-ocr',
-        imageArtifactId: artifactId,
-        languages: this.languages,
-      });
+      const { job } = await ai.scenarioJobs.submit(
+        {
+          type: 'document-ocr',
+          imageArtifactId: artifactId,
+          languages: this.languages,
+        },
+        { selection: { slotId: 'ocr' } },
+      );
       try {
         for (;;) {
           signal.throwIfAborted();
