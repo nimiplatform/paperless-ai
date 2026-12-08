@@ -1,18 +1,20 @@
 import { MockLlm, mockEmbedding, type ChatRequestInfo } from './mockLlm.js';
 import { AiError } from '../../src/server/ai/types.js';
 import type { ArchiveSession } from '../../src/server/ai/nimi.js';
-import type { NimiLocalAppTextTurnInput } from '@nimiplatform/sdk/app';
+import type { NimiAppAIConfigSelection } from '@nimiplatform/sdk/ai';
+import type { NimiLocalAppScenarioExecuteOptions, NimiLocalAppTextTurnInput, NimiLocalAppTextTurnSpecInput } from '@nimiplatform/sdk/app';
 
 // Drive archive business tests at the same session boundary as the desktop Host.
 export function testArchiveSession(llm: MockLlm): ArchiveSession {
-  async function answer(input: NimiLocalAppTextTurnInput, stream: boolean) {
+  async function answer(input: NimiLocalAppTextTurnSpecInput, selection: NimiAppAIConfigSelection | undefined, stream: boolean) {
     const messages = input.messages.map((m) => ({ role: m.role, content: m.text }));
     const body = {
       messages,
+      inputMessages: input.messages,
       stream,
       max_tokens: input.maxTokens,
       temperature: input.temperature,
-      model: input.configuration?.configRef === 'main' ? 'Fixture text' : input.configuration?.configRef,
+      model: !selection?.slotId || selection.slotId === 'main' ? 'Fixture text' : selection.slotId,
       responseFormat: input.responseFormat,
     };
     const info: ChatRequestInfo = {
@@ -41,16 +43,39 @@ export function testArchiveSession(llm: MockLlm): ArchiveSession {
   };
   const services = {
     aiConfig: {
-      get: async (query?: { configRef?: string }) => ({
-        record: { configRef: query?.configRef ?? 'main', revision: '1' },
+      get: async (query?: { slotId?: string; includeRecords?: boolean }) => ({
+        record: { slotId: query?.slotId ?? 'main', revision: '1' },
         revision: '1',
-        records: [{ configRef: 'main', name: 'Default', revision: '1', isDefault: true }],
+        records: [{ slotId: 'main', revision: '1' }],
         effectiveSelections: [
           {
             capabilityContract: 'text.generate',
             state: 'ready',
-            resource: { oneofKind: 'local', local: { label: query?.configRef ?? 'Fixture text', loadoutRef: 'fixture-text' } },
-            structuredOutput: { strictJsonSchemaSync: !llm.opts.rejectJsonSchema, jsonObjectSync: true },
+            resource: {
+              oneofKind: 'local',
+              local: {
+                label: !query?.slotId || query.slotId === 'main' ? 'Fixture text' : query.slotId,
+                loadoutRef: 'fixture-text',
+              },
+            },
+            capabilityProfile: {
+              wireDialect: 'openai',
+              inputRoles: [],
+              silentIgnoreFields: [],
+              detail: {
+                oneofKind: 'text',
+                text: {
+                  supportsStreaming: true,
+                  acceptedAttachmentMimes: ['image/png'],
+                  structuredOutput: {
+                    strictJsonSchemaSync: !llm.opts.rejectJsonSchema,
+                    strictJsonSchemaStream: false,
+                    jsonObjectSync: true,
+                    jsonObjectStream: true,
+                  },
+                },
+              },
+            },
           },
         ],
       }),
@@ -63,7 +88,10 @@ export function testArchiveSession(llm: MockLlm): ArchiveSession {
         },
       },
       scenario: {
-        execute: async (input: NimiLocalAppTextTurnInput & { type: string; inputs: string[] }) => {
+        execute: async (
+          input: NimiLocalAppTextTurnSpecInput & { type: string; inputs: string[] },
+          options?: NimiLocalAppScenarioExecuteOptions,
+        ) => {
           if (input.type === 'text-embed') {
             if (llm.opts.embeddingErrorStatus) throw new Error('Embedding model not available');
             llm.requests.push({
@@ -81,7 +109,7 @@ export function testArchiveSession(llm: MockLlm): ArchiveSession {
               },
             };
           }
-          const r = await answer(input, false);
+          const r = await answer(input, options?.selection, false);
           return {
             output: {
               type: 'text-generate',
@@ -94,7 +122,7 @@ export function testArchiveSession(llm: MockLlm): ArchiveSession {
       },
       text: {
         streamTurn: async (input: NimiLocalAppTextTurnInput) => {
-          const r = await answer(input, true);
+          const r = await answer(input, input.selection, true);
           return {
             cancel: async () => {},
             async *[Symbol.asyncIterator]() {

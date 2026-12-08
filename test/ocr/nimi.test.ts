@@ -44,11 +44,14 @@ describe('searchable archive page coordinates', () => {
     expect(result.pages[0].layout.lines).toEqual([
       { text: '档案', box: [0.1, 0.32, 0.6, 0.23, 0.62, 0.43, 0.12, 0.52], readingLine: 0 },
     ]);
-    expect(scope.services.ai.scenarioJobs.submit).toHaveBeenCalledWith({
-      type: 'document-ocr',
-      imageArtifactId: 'scan-1',
-      languages: ['eng'],
-    });
+    expect(scope.services.ai.scenarioJobs.submit).toHaveBeenCalledWith(
+      {
+        type: 'document-ocr',
+        imageArtifactId: 'scan-1',
+        languages: ['eng'],
+      },
+      { selection: { slotId: 'ocr' } },
+    );
   });
   it('returns text from an older reader and fails clearly when a directed layer is requested', async () => {
     const pixels = await image();

@@ -25,7 +25,17 @@ describe('Archive page transcription through Nimi',()=>{
     expect(result.pages.map(page=>page.layout.lines)).toEqual([[],[]]);
     expect(result.pages.map(({ width, height }) => Math.max(width, height))).toEqual([512, 512]);
     expect(h.llm.chatRequests()).toHaveLength(2);
-    expect(h.llm.chatRequests()[0].body).toMatchObject({ temperature: 0.4 });
+    expect(h.llm.chatRequests()[0].body).toMatchObject({
+      temperature: 0.4,
+      inputMessages: [{
+        role: 'user',
+        text: '',
+        parts: [
+          { type: 'text', text: 'Transcribe the original page' },
+          { type: 'artifact-ref', artifactId: 'test-page-image', mediaType: 'image/png' },
+        ],
+      }],
+    });
   });
 
   it('checks the numbers recognized on the printed test page',async()=>{
