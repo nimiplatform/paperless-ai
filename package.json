@@ -18,7 +18,7 @@
     "document-management"
   ],
   "engines": {
-    "node": ">=24.22.3 <25.0.0"
+    "node": ">=24.24.0 <25.0.0"
   },
   "main": "dist-electron/main.js",
   "scripts": {
@@ -81,9 +81,9 @@
     "zod": "^4.6.7",
     "zxing-wasm": "^3.1.8",
     "i18next": "^26.7.2",
-    "@nimiplatform/sdk": "^0.24.0-rc.20",
-    "@nimiplatform/app-shell": "^0.24.0-rc.32",
-    "@nimiplatform/kit": "^0.24.0-rc.32"
+    "@nimiplatform/sdk": "^0.25.0-rc.1",
+    "@nimiplatform/app-shell": "^0.25.0-rc.1",
+    "@nimiplatform/kit": "^0.25.0-rc.2"
   },
   "optionalDependencies": {
     "@hyzyla/pdfium": "^3.0.0",
@@ -121,14 +121,14 @@
     "vite": "8.3.8",
     "vitest": "^5.0.3",
     "wouter": "^3.13.0",
-    "electron": "45.4.1",
+    "electron": "45.7.0",
     "@electron/packager": "20.3.0",
     "esbuild": "0.28.2",
     "pngjs": "^7.0.0",
     "yaml": "^2.9.1",
-    "@nimiplatform/app-tools": "^0.16.0-rc.37",
+    "@nimiplatform/app-tools": "^0.16.0-rc.43",
     "@nimiplatform/nimi-coding": "0.7.1",
     "@huggingface/transformers": "^4.3.0"
   },
-  "packageManager": "pnpm@10.34.7"
+  "packageManager": "pnpm@10.34.9"
 }

@@ -82,8 +82,8 @@ export function testArchiveSession(llm: MockLlm): ArchiveSession {
     },
     ai: {
       artifacts: {
-        upload: async ({ bytes }: { bytes: Uint8Array }) => {
-          if (!bytes.length) throw new Error('Empty fixture');
+        uploadStream: async ({ body }: { body: Uint8Array }) => {
+          if (!body.length) throw new Error('Empty fixture');
           return { artifactId: 'test-page-image' };
         },
       },

@@ -100,7 +100,6 @@ metadata:
             showcase_id: archive
       zh:
         tagline: 从自己的文档中找到有出处的答案
-        introduction_file: NIMI_APP.zh.md
         highlights:
           - id: read
             title: 一边读原件，一边核对

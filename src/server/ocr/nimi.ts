@@ -32,7 +32,7 @@ export class NimiPageOcr implements OcrEngine {
       const png = await sharp(data, { raw: { width, height, channels: 3 } })
         .png()
         .toBuffer();
-      const { artifactId } = await ai.artifacts.upload({ mimeType: 'image/png', bytes: png });
+      const { artifactId } = await ai.artifacts.uploadStream({ mimeType: 'image/png', body: png, signal });
       signal.throwIfAborted();
       const { job } = await ai.scenarioJobs.submit(
         {

@@ -48,7 +48,7 @@ export async function readPageImage(
   const signal = AbortSignal.any([session.signal, AbortSignal.timeout(v.timeoutSeconds * 1000), ...(request ? [request] : [])]);
   signal.throwIfAborted();
   const ai = session.services.ai;
-  const { artifactId } = await ai.artifacts.upload({ mimeType: 'image/png', bytes: png });
+  const { artifactId } = await ai.artifacts.uploadStream({ mimeType: 'image/png', body: png, signal });
   signal.throwIfAborted();
   const { output } = await ai.scenario.execute(
     {

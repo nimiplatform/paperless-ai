@@ -25,7 +25,7 @@ describe('searchable archive page coordinates', () => {
     };
     const services = {
       ai: {
-        artifacts: { upload: vi.fn(async () => ({ artifactId: 'scan-1' })) },
+        artifacts: { uploadStream: vi.fn(async () => ({ artifactId: 'scan-1' })) },
         scenarioJobs: {
           submit: vi.fn(async () => ({ job: { jobId: 'ocr-1' } })),
           get: vi.fn(async () => ({
