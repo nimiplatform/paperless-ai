@@ -607,7 +607,7 @@ function AdminSettings() {
       icon: <Link2 className="size-4" />,
       group: archiveGroup,
     },
-    { id: 'ai', label: t('AI provider'), icon: <Bot className="size-4" />, group: aiGroup },
+    { id: 'ai', label: t('Document analysis'), icon: <Bot className="size-4" />, group: aiGroup },
     { id: 'processing', label: t('Processing'), icon: <ListChecks className="size-4" />, group: aiGroup },
     { id: 'prompt', label: t('Prompt'), icon: <MessageSquareQuote className="size-4" />, group: aiGroup },
     { id: 'fields', label: t('Custom fields'), icon: <FileCog className="size-4" />, group: aiGroup },
@@ -652,8 +652,8 @@ function AdminSettings() {
             </Card>
           )}
           {tab === 'ai' && (
-            <Card title={t('AI provider')}>
-              <AiSection {...props} apiBase="settings" />
+            <Card title={t('Document analysis')}>
+              <AiSection {...props} />
             </Card>
           )}
           {tab === 'processing' && (

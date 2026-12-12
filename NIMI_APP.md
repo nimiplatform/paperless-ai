@@ -8,9 +8,9 @@ Open the desktop app and create the first Paperless administrator account. Choos
 
 ## Models and Web access
 
-Open **Model settings** above the archive. Choose text generation for classification and chat, text embeddings for semantic search and document OCR for searchable scans. Enable **Make searchable PDFs** in the archive OCR settings to keep the original and its searchable copy. The Versions tab offers the PDF.
+Use the Nimi button at the edge of the window. Choose text generation for classification and chat, text embeddings for semantic search and document OCR for searchable scans. Enable **Make searchable PDFs** in the archive OCR settings to keep the original and its searchable copy. The Versions tab offers the PDF.
 
-For browser access, leave the PC app open. Create a personal archive API key with MCP and the permissions your browser needs. Enter it in **Web access** on the desktop. The key stays in the desktop session. In Nimi Home, allow the relevant archive operations for the Web client. Use the Web companion to search, ask the archive and open cited documents. You can keep one answer on the primary PC for up to 15 minutes, or clear it immediately. It reopens only while you can still read the cited documents.
+For browser access, leave the PC app open. Create a personal archive API key with MCP and the permissions your browser needs. Enter it in **Web access** on the desktop. The key stays in the desktop session. In Nimi Home, allow the relevant archive operations for the Web client. In the browser you can search, ask questions and open cited documents. Choose **More results** to continue a search or **Read more** to continue a long document. You can keep one answer on the primary PC for up to 15 minutes, or clear it immediately. It reopens only while you can still read the cited documents.
 
 ## Privacy and storage
 

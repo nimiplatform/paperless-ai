@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import type { NimiAppWebView } from '@nimiplatform/app-shell';
 import { language, mountArchive } from './mount';
+import { readDocumentText, readSearchResults, resultDocument, type DocumentText, type SearchResults } from './archive-pages';
 
 const copy = {
   en: {
@@ -16,10 +17,10 @@ const copy = {
     question: 'Search terms or question',
     ask: 'Ask your archive',
     search: 'Search',
-    checkModels: 'Check model settings',
+    moreResults: 'More results',
+    readMore: 'Read more',
     loadingReply: 'Waiting for your PC…',
-    notReady: 'Set up text generation before asking a question.',
-    modelBlocked: 'The configured text model is unavailable.',
+    askError: 'No answer received. Check chat access and the text model on the PC that hosts this archive.',
     sources: 'Sources',
     results: 'Search results',
     empty: 'No matching documents.',
@@ -41,10 +42,10 @@ const copy = {
     question: '搜索词或问题',
     ask: '向档案提问',
     search: '搜索',
-    checkModels: '检查模型设置',
+    moreResults: '更多结果',
+    readMore: '继续阅读',
     loadingReply: '等待主电脑返回…',
-    notReady: '提问前请先配置文本生成模型。',
-    modelBlocked: '已配置的文本模型当前不可用。',
+    askError: '未收到回答。请在档案所在的电脑上检查问答权限和文本模型。',
     sources: '来源',
     results: '搜索结果',
     empty: '没有匹配的文档。',
@@ -60,16 +61,11 @@ type Client = NonNullable<NimiAppWebView['scope']>['client'];
 type Target = Awaited<ReturnType<Client['integration']['listCatalog']>>[number];
 const integrationId = 'io.github.nimiplatform.paperless-ai.archive.v1';
 const recentQuestionPath = 'web/recent-archive-question.json';
-const resultDocument = z.object({ id: z.number(), title: z.string() });
 const questionResult = z.object({ answer: z.string(), sources: z.array(resultDocument) });
 const savedQuestion = questionResult.extend({ targetRef: z.string(), expiresAt: z.number() });
 const answerLifetimeMs = 15 * 60 * 1000;
-const responseSchemas = {
-  search_documents: z.object({ documents: z.array(resultDocument) }),
-  ask_documents: z.object({ answer: z.string(), sources: z.array(z.object({ document_id: z.number(), title: z.string() })) }),
-  get_document: z.object({ title: z.string(), text: z.string() }),
-};
-type Operation = keyof typeof responseSchemas;
+const answerSchema = z.object({ answer: z.string(), sources: z.array(z.object({ document_id: z.number(), title: z.string() })) });
+type Operation = 'search_documents' | 'get_document' | 'ask_documents';
 const operationName = (operation: Operation) => 'archive.' + operation;
 
 async function invokeArchive(
@@ -91,18 +87,16 @@ async function invokeArchive(
   return JSON.parse(result.resultJson) as unknown;
 }
 
-function WebArchive({ view, openModels }: { view: NimiAppWebView; openModels: (slotId?: string) => void }) {
+function WebArchive({ view }: { view: NimiAppWebView }) {
   const { scope } = view;
   const [targets, setTargets] = useState<Target[]>([]);
   const [selected, select] = useState('');
   const [query, setQuery] = useState('');
-  const [hits, setHits] = useState<z.infer<typeof resultDocument>[] | null>(null);
-  const [reply, setReply] = useState<z.infer<typeof questionResult> | null>(null);
-  const [document, setDocument] = useState<z.infer<typeof responseSchemas.get_document> | null>(null);
-  const [notReady, setNotReady] = useState('');
+  const [hits, setHits] = useState<SearchResults | null>(null);
+  const [reply, setReply] = useState<(z.infer<typeof questionResult> & { retained: boolean }) | null>(null);
+  const [document, setDocument] = useState<DocumentText | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [retained, setRetained] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
@@ -117,7 +111,6 @@ function WebArchive({ view, openModels }: { view: NimiAppWebView; openModels: (s
     setDocument(null);
     setError('');
     setNotice('');
-    setRetained(false);
   }, []);
 
   useEffect(() => {
@@ -147,7 +140,7 @@ function WebArchive({ view, openModels }: { view: NimiAppWebView; openModels: (s
   const canRead = target?.permittedOperations.includes(operationName('get_document'));
 
   useEffect(() => {
-    if (!scope || !canAsk || !canRead || loading) return;
+    if (!scope || !canAsk || !canRead || loading || reply || hits || busy) return;
     let active = true;
     void scope.client.storage.readJson(recentQuestionPath).then(async result => {
       const record = savedQuestion.safeParse(result.value);
@@ -161,55 +154,49 @@ function WebArchive({ view, openModels }: { view: NimiAppWebView; openModels: (s
         id: item.id, include_text: false,
       })));
       if (!active || scope.signal.aborted) return;
-      setReply(existing => existing ?? record.data);
-      setRetained(true);
+      setReply(existing => existing ?? { ...record.data, retained: true });
     }).catch(() => undefined);
     return () => { active = false; };
-  }, [scope, selected, canAsk, canRead, loading]);
+  }, [scope, selected, canAsk, canRead, loading, reply, hits, busy]);
 
   useEffect(() => { if (!scope) setBusy(false); }, [scope]);
 
   const permitted = (operation: Operation) => !!scope && !loading && !!target?.permittedOperations.includes(operationName(operation));
 
-  async function run(operation: Operation, id?: number) {
+  async function run(action:
+    | { operation: 'search_documents'; previous?: SearchResults }
+    | { operation: 'ask_documents' }
+    | { operation: 'get_document'; id: number; previous?: DocumentText }
+  ) {
+    const { operation } = action;
     if (!scope || !target || !permitted(operation) || busy) return;
-    const question = query.trim();
     setBusy(true);
     setError('');
     setNotice('');
-    setNotReady('');
     try {
-      if (operation === 'ask_documents') {
-        const config = await scope.client.aiConfig.get({ slotId: 'main' });
-        scope.signal.throwIfAborted();
-        const text = config.effectiveSelections.find(selection => selection.capabilityContract === 'text.generate');
-        if (text?.state !== 'ready') {
-          setNotReady(text?.resource ? copy.modelBlocked : copy.notReady);
-          return;
-        }
-      }
-      const input = operation === 'ask_documents' ? { question }
-        : operation === 'search_documents' ? { query: question, limit: 20 } : { id };
-      const payload = await invokeArchive(scope, target.targetRef, operation, input);
-      if (operation === 'search_documents') {
-        setHits(responseSchemas.search_documents.parse(payload).documents);
+      if (action.operation === 'search_documents') {
+        const previous = action.previous;
+        const search = previous?.query ?? query.trim();
+        const payload = await invokeArchive(scope, selected, operation, { query: search, limit: 20, cursor: previous?.next_cursor });
+        setHits(readSearchResults(search, payload, previous));
         setReply(null);
         setDocument(null);
-      } else if (operation === 'ask_documents') {
-        const answer = responseSchemas.ask_documents.parse(payload);
-        const record = {
+      } else if (action.operation === 'ask_documents') {
+        const payload = await invokeArchive(scope, selected, operation, { question: query.trim() });
+        const answer = answerSchema.parse(payload);
+        setReply({
           answer: answer.answer,
           sources: answer.sources.map(item => ({ id: item.document_id, title: item.title })),
-        };
-        setReply(record);
+          retained: false,
+        });
         setHits(null);
         setDocument(null);
-        setRetained(false);
       } else {
-        setDocument(responseSchemas.get_document.parse(payload));
+        const payload = await invokeArchive(scope, selected, operation, { id: action.id, text_offset: action.previous?.next_text_offset });
+        setDocument(readDocumentText(action.id, payload, action.previous));
       }
     } catch {
-      if (!scope.signal.aborted) setError(copy.error);
+      if (!scope.signal.aborted) setError(operation === 'ask_documents' ? copy.askError : copy.error);
     } finally {
       if (!scope.signal.aborted) setBusy(false);
     }
@@ -222,13 +209,13 @@ function WebArchive({ view, openModels }: { view: NimiAppWebView; openModels: (s
     try {
       if (keep) {
         await scope.client.storage.writeJson(recentQuestionPath, {
-          ...reply, targetRef: selected, expiresAt: Date.now() + answerLifetimeMs,
+          answer: reply.answer, sources: reply.sources, targetRef: selected, expiresAt: Date.now() + answerLifetimeMs,
         });
       } else {
         await scope.client.storage.removeJson(recentQuestionPath);
       }
       scope.signal.throwIfAborted();
-      setRetained(keep);
+      setReply({ ...reply, retained: keep });
       if (keep) setNotice(copy.kept);
     } catch {
       if (!scope.signal.aborted) setNotice(copy.saveError);
@@ -259,32 +246,36 @@ function WebArchive({ view, openModels }: { view: NimiAppWebView; openModels: (s
         <textarea id="paperless-question" rows={3} maxLength={20000} value={query} onChange={event => setQuery(event.target.value)} />
         <div className="paperless-query-actions">
           <button type="button" className="paperless-button paperless-primary" disabled={!permitted('ask_documents') || busy || !query.trim()}
-            onClick={() => void run('ask_documents')}>{copy.ask}</button>
+            onClick={() => void run({ operation: 'ask_documents' })}>{copy.ask}</button>
           <button type="button" className="paperless-button" disabled={!permitted('search_documents') || busy || query.length > 500}
-            onClick={() => void run('search_documents')}>{copy.search}</button>
+            onClick={() => void run({ operation: 'search_documents' })}>{copy.search}</button>
         </div>
         {busy && <p role="status">{copy.loadingReply}</p>}
-        {notReady && <div role="status">{notReady} <button type="button" className="paperless-button" onClick={() => openModels('main')}>{copy.checkModels}</button></div>}
         {error && <p role="alert">{error}</p>}
       </section>
       {(reply || hits) && <section className="paperless-results" aria-live="polite">
         {reply && <p className="paperless-result-text">{reply.answer}</p>}
         <h2>{reply ? copy.sources : copy.results}</h2>
-        {(reply?.sources ?? hits ?? []).length ? <ul>
-          {(reply?.sources ?? hits ?? []).map(item => <li key={item.id}>
+        {(reply?.sources ?? hits?.documents ?? []).length ? <ul>
+          {(reply?.sources ?? hits?.documents ?? []).map(item => <li key={item.id}>
             <button type="button" className="paperless-source" disabled={!permitted('get_document') || busy}
-              onClick={() => void run('get_document', item.id)}>{item.title}</button>
+              onClick={() => void run({ operation: 'get_document', id: item.id })}>{item.title}</button>
           </li>)}
         </ul> : <p>{copy.empty}</p>}
-        {reply && <button type="button" className="paperless-button" disabled={!scope || !canAsk || !canRead || busy}
-          onClick={() => void keepReply(!retained)}>{retained ? copy.clear : copy.keep}</button>}
+        {hits?.next_cursor && <button type="button" className="paperless-button" disabled={!permitted('search_documents') || busy}
+          onClick={() => void run({ operation: 'search_documents', previous: hits })}>{copy.moreResults}</button>}
+        {reply && <button type="button" className="paperless-button" disabled={!permitted('ask_documents') || !canRead || busy}
+          onClick={() => void keepReply(!reply.retained)}>{reply.retained ? copy.clear : copy.keep}</button>}
         {notice && <p role="status">{notice}</p>}
       </section>}
       {document && <section className="paperless-results" aria-live="polite"><h2>{document.title}</h2>
-        <p className="paperless-result-text">{document.text}</p></section>}
+        <p className="paperless-result-text">{document.text}</p>
+        {document.next_text_offset && <button type="button" className="paperless-button" disabled={!permitted('get_document') || busy}
+          onClick={() => void run({ operation: 'get_document', id: document.id, previous: document })}>{copy.readMore}</button>}
+      </section>}
     </article>
   );
 }
 
-const dispose = mountArchive(false, (view, openModels) => <WebArchive view={view} openModels={openModels} />);
+const dispose = mountArchive(false, view => <WebArchive view={view} />);
 import.meta.hot?.dispose(dispose);

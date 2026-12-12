@@ -265,7 +265,7 @@ export default function OcrPage() {
   useEffect(() => setSelected(new Set()), [filter, q, page, pageSize]);
 
   const s = status.data;
-  const engine = s?.engine === 'vision' ? t('Nimi vision transcription') : t('Nimi document OCR');
+  const engine = s?.engine === 'vision' ? t('Image transcription') : t('Document OCR');
   // Fast refresh while anything runs – the status and every listed document are checked, so a
   // moment between two jobs never looks like "idle".
   const working = Boolean((s && (s.queue > 0 || s.active || s.analysis.running)) || items.some((i) => i.job));

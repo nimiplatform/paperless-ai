@@ -193,11 +193,12 @@ export function ConnectionSection({ draft, set, locked, apiBase }: SectionProps 
   );
 }
 
-export function modelOf(_ai: Config['ai']): string { return 'Nimi'; }
-
-export function AiSection({ draft, set, locked }: SectionProps & { apiBase: ApiBase }) {
-  return <div className="space-y-4"><p>{t('Choose your text generation model in Model settings above the archive.')}</p><FormGrid>
-<Field
+export function AiSection({ draft, set, locked }: SectionProps) {
+  return (
+    <div className="space-y-4">
+      <p>{t('Choose models for document analysis, search and OCR with the Nimi button at the edge of the window.')}</p>
+      <FormGrid>
+          <Field
             label={t('Context window (tokens)')}
             locked={locked['ai.tokenLimit']}
             hint={t('Long documents are truncated to fit.')}
@@ -213,7 +214,9 @@ export function AiSection({ draft, set, locked }: SectionProps & { apiBase: ApiB
           <Field label={t('Timeout (seconds)')} locked={locked['ai.timeoutSeconds']}>
             <NumberInput min={10} {...bindNumber(draft, set, locked, 'ai.timeoutSeconds')} />
           </Field>
-        </FormGrid></div>;
+      </FormGrid>
+    </div>
+  );
 }
 
 // ------------------------------------------------------------------ processing
@@ -1042,7 +1045,7 @@ export function OcrSection({
       {o.enabled && (
         <>
           <Field label={t('Engine')}><Select {...bind(draft,set,locked,'ocr.engine')}>
-            <option value="paddle">{t('Nimi document OCR · word positions')}</option><option value="vision">{t('Nimi vision model · transcription')}</option>
+            <option value="paddle">{t('Document OCR · word positions')}</option><option value="vision">{t('Image transcription · text only')}</option>
           </Select></Field>
           {o.engine === 'vision' && (
             <>

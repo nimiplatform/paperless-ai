@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   getNimiShell,
@@ -10,8 +10,7 @@ import {
 import './styles.css';
 
 export const language = navigator.language.startsWith('zh') ? 'zh' : 'en';
-const iconUrl = new URL('../../../assets/app-icon.png', import.meta.url).href;
-type ArchiveRender = (view: NimiAppWebView, openModels: (slotId?: string) => void) => ReactNode;
+type ArchiveRender = (view: NimiAppWebView) => ReactNode;
 
 function useNimiShellState() {
   const [state, setState] = useState<{
@@ -59,11 +58,8 @@ function useNimiShellState() {
 
 function Frame({ desktop, render }: { desktop: boolean; render: ArchiveRender }) {
   const { snapshot, scope } = useNimiShellState();
-  const openModels = (slotId = 'main') => {
-    getNimiShell()?.openModelDrawer(slotId);
-  };
-
   let view: NimiAppWebView | null = null;
+  if (snapshot?.pendingRevocation) return null;
   if (desktop) {
     if (scope) {
       view = { scope, viewKey: scope.viewKey };
@@ -78,32 +74,13 @@ function Frame({ desktop, render }: { desktop: boolean; render: ArchiveRender })
   }
 
   return (
-    <div className="paperless-shell">
-      <header className="paperless-header">
-        <span className="paperless-brand">
-          <img src={iconUrl} alt="" width="28" height="28" /> Paperless-AI
-        </span>
-        <div className="paperless-header-actions">
-          <nimi-model-pill slot-id="main" />
-          {desktop && (
-            <>
-              <nimi-model-pill slot-id="embed" />
-              <nimi-model-pill slot-id="ocr" />
-            </>
-          )}
-          <nimi-status-pill variant="pill" align="end" />
-        </div>
-      </header>
-      <main className="paperless-main">
-        {view ? (
-          <Fragment key={view.viewKey}>{render(view, openModels)}</Fragment>
-        ) : desktop ? (
-          <p className="paperless-waiting" role="status">
-            {language === 'zh' ? '正在等待 Nimi 本地运行时连接…' : 'Waiting for Nimi local runtime…'}
-          </p>
-        ) : null}
-      </main>
-    </div>
+    <main className="paperless-main" key={view?.viewKey}>
+      {view ? render(view) : desktop && (
+        <p className="paperless-waiting" role="status">
+          {language === 'zh' ? '正在连接档案库…' : 'Connecting to your archive…'}
+        </p>
+      )}
+    </main>
   );
 }
 

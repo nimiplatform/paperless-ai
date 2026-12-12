@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Archive, ArrowLeft, ArrowRight, Bot, Check, Plug, Rocket, Sparkles, Workflow } from 'lucide-react';
+import { Archive, ArrowLeft, ArrowRight, Check, Plug, Rocket, Sparkles, Workflow } from 'lucide-react';
 import type { ConnectionTestResult, SessionInfo } from '@shared/api';
 import { AuthShell, OrDivider } from './Login';
 import { SsoButton } from '../components/singleSignOn';
@@ -171,7 +171,7 @@ function Wizard({
       ...(defaults.needsUser ? [{ id: 'account' as const, label: t('Account') }] : []),
       { id: 'archive', label: t('Archive') },
       ...(builtin ? [] : [{ id: 'paperless' as const, label: 'Paperless-ngx' }]),
-      { id: 'ai', label: t('AI provider') },
+      { id: 'ai', label: t('Document analysis') },
       { id: 'processing', label: t('Processing') },
       { id: 'finish', label: t('Finish') },
     ],
@@ -253,7 +253,7 @@ function Wizard({
     account: t('Protects the web interface'),
     archive: t('Paperless-ngx or the built-in archive'),
     paperless: t('URL and API token'),
-    ai: t('Nimi model settings'),
+    ai: t('Length, temperature and timeout'),
     processing: t('What the AI may change'),
     finish: t('Review and start'),
   };
@@ -411,7 +411,7 @@ function Wizard({
                 </Field>
                 <p className="text-xs text-muted">
                   {t(
-                    'OCR is enabled for the built-in archive. Nimi reads scans, and digital PDFs keep their existing text.',
+                    'The built-in archive reads scans with OCR and preserves the text of digital PDFs.',
                   )}
                 </p>
               </div>
@@ -430,16 +430,7 @@ function Wizard({
             <ConnectionSection draft={draft} set={set} locked={locked} apiBase="setup" />
           </div>
         )}
-        {step === 'ai' && (
-          <div className="space-y-4">
-            <div>
-              <p className="text-sm text-muted">
-                {t('Choose the model in the Nimi model settings above the archive.')}
-              </p>
-            </div>
-            <AiSection draft={draft} set={set} locked={locked} apiBase="setup" />
-          </div>
-        )}
+        {step === 'ai' && <AiSection draft={draft} set={set} locked={locked} />}
         {step === 'processing' && (
           <div className="space-y-6">
             <div>
@@ -472,11 +463,6 @@ function Wizard({
                         : t('Built-in · library “{name}”', { name: libraryName }),
                     }
                   : { icon: <Plug />, label: 'Paperless-ngx', value: draft.paperless.url },
-                {
-                  icon: <Bot />,
-                  label: t('AI provider'),
-                  value: 'Nimi',
-                },
                 {
                   icon: <Workflow />,
                   label: t('Automatic processing'),

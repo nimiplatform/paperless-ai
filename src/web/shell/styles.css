@@ -4,7 +4,6 @@
   --paperless-bg: #ffffff;
   --paperless-fg: #162426;
   --paperless-muted: #425a5d;
-  --paperless-header-bg: #f8fbfa;
   --paperless-border: #ccd8d5;
   --paperless-field-border: #829891;
   --paperless-primary-bg: #25545c;
@@ -16,7 +15,6 @@
     --paperless-bg: #121718;
     --paperless-fg: #e7f0ef;
     --paperless-muted: #9eb3b0;
-    --paperless-header-bg: #182022;
     --paperless-border: #2c3a3c;
     --paperless-field-border: #536966;
     --paperless-primary-bg: #a4d9df;
@@ -32,16 +30,8 @@ html, body, #root {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
-.paperless-shell {
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-  min-height: 0;
-}
-
 .paperless-main {
-  min-height: 0;
-  flex: 1;
+  height: 100dvh;
   overflow: auto;
 }
 
@@ -50,31 +40,11 @@ html, body, #root {
   color: var(--paperless-muted);
 }
 
-.paperless-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: .75rem;
-  padding: .6rem clamp(.75rem, 3vw, 2rem);
-  border-bottom: 1px solid var(--paperless-border);
-  background: var(--paperless-header-bg);
-  flex-shrink: 0;
-}
-
-.paperless-brand, .paperless-header-actions, .paperless-query-actions {
+.paperless-query-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: .55rem;
-}
-
-.paperless-brand {
-  font-weight: 650;
-}
-
-.paperless-header-actions {
-  margin-inline-start: auto;
 }
 
 .paperless-workspace {

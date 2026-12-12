@@ -2,6 +2,7 @@
  * The MCP server (/mcp) with the official MCP client over HTTP, the stdio bridge, and the finer API
  * key permissions (delete, metadata, mcp, rate limit) in the whole API.
  */
+import { readDocumentText, readSearchResults } from '../../src/web/shell/archive-pages.js';
 import type { AddressInfo } from 'node:net';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -96,6 +97,18 @@ describe('MCP server', () => {
     expect((doc.text as string).length).toBe(100);
     const rest = (await call(c, 'get_document', { id: strom, text_offset: 100, max_chars: 100_000 })).structuredContent!;
     expect(rest.next_text_offset).toBeUndefined();
+    const first = readDocumentText(strom, doc);
+    const complete = readDocumentText(strom, rest, first);
+    expect(complete.text).toHaveLength(doc.text_length as number);
+    expect(complete.next_text_offset).toBeUndefined();
+    expect(() => readDocumentText(strom + 1, rest, first)).toThrow('different document');
+
+    const page = readSearchResults('', (await call(c, 'search_documents', { limit: 1 })).structuredContent);
+    expect(page.next_cursor).toBeTruthy();
+    const next = await call(c, 'search_documents', { limit: 1, cursor: page.next_cursor, query: page.query });
+    const results = readSearchResults(page.query, next.structuredContent, page);
+    expect(results.documents.map(item => item.title).sort()).toEqual(['Mietvertrag', 'Stromrechnung März']);
+    expect(results.next_cursor).toBeFalsy();
     expect((await call(c, 'get_document', { id: 9999 })).isError).toBe(true);
 
     const tags = (await call(c, 'list_labels', { kind: 'tags' })).structuredContent!;
