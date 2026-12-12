@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { z } from 'zod';
 import type { NimiAppWebView } from '@nimiplatform/app-shell';
 import { language, mountArchive } from './mount';
-import { readDocumentText, readSearchResults, resultDocument, type DocumentText, type SearchResults } from './archive-pages';
+import { questionResult, readDocumentText, readSearchResults, restoreQuestion, savedQuestion, type DocumentText, type SearchResults } from './archive-pages';
 
 const copy = {
   en: {
@@ -61,8 +61,6 @@ type Client = NonNullable<NimiAppWebView['scope']>['client'];
 type Target = Awaited<ReturnType<Client['integration']['listCatalog']>>[number];
 const integrationId = 'io.github.nimiplatform.paperless-ai.archive.v1';
 const recentQuestionPath = 'web/recent-archive-question.json';
-const questionResult = z.object({ answer: z.string(), sources: z.array(resultDocument) });
-const savedQuestion = questionResult.extend({ targetRef: z.string(), expiresAt: z.number() });
 const answerLifetimeMs = 15 * 60 * 1000;
 const answerSchema = z.object({ answer: z.string(), sources: z.array(z.object({ document_id: z.number(), title: z.string() })) });
 type Operation = 'search_documents' | 'get_document' | 'ask_documents';
@@ -100,12 +98,8 @@ function WebArchive({ view }: { view: NimiAppWebView }) {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
-  const selectedRef = useRef(selected);
-  selectedRef.current = selected;
 
-  const chooseArchive = useCallback((value: string) => {
-    selectedRef.current = value;
-    select(value);
+  const clearResults = useCallback(() => {
     setReply(null);
     setHits(null);
     setDocument(null);
@@ -114,26 +108,27 @@ function WebArchive({ view }: { view: NimiAppWebView }) {
   }, []);
 
   useEffect(() => {
+    // Refresh can change the key or its permissions even when the archive stays selected.
+    clearResults();
+    setTargets([]);
+    setLoading(true);
+    setBusy(false);
     if (!scope) return;
     let active = true;
-    setLoading(true);
-    setError('');
     scope.client.integration.listCatalog().then(catalog => {
       if (!active || scope.signal.aborted) return;
       const rows = catalog.filter(row => row.available && row.integrationId === integrationId);
       setTargets(rows);
-      const previous = selectedRef.current;
-      const next = rows.some(row => row.targetRef === previous)
+      select(previous => rows.some(row => row.targetRef === previous)
         ? previous
-        : rows.length === 1 ? rows[0].targetRef : '';
-      if (next !== previous) chooseArchive(next);
+        : rows.length === 1 ? rows[0].targetRef : '');
     }).catch(() => {
       if (active && !scope.signal.aborted) setError(copy.error);
     }).finally(() => {
       if (active && !scope.signal.aborted) setLoading(false);
     });
     return () => { active = false; };
-  }, [scope, refresh, chooseArchive]);
+  }, [scope, refresh, clearResults]);
 
   const target = targets.find(row => row.targetRef === selected);
   const canAsk = target?.permittedOperations.includes(operationName('ask_documents'));
@@ -145,21 +140,17 @@ function WebArchive({ view }: { view: NimiAppWebView }) {
     void scope.client.storage.readJson(recentQuestionPath).then(async result => {
       const record = savedQuestion.safeParse(result.value);
       if (!active || scope.signal.aborted || !record.success || record.data.targetRef !== selected) return;
-      if (record.data.expiresAt <= Date.now()) {
+      const restored = await restoreQuestion(record.data, id =>
+        invokeArchive(scope, selected, 'get_document', { id, include_text: false }));
+      if (!active || scope.signal.aborted) return;
+      if (!restored) {
         await scope.client.storage.removeJson(recentQuestionPath);
         return;
       }
-      // The current key and grant must still permit reading every cited item.
-      await Promise.all(record.data.sources.map(item => invokeArchive(scope, selected, 'get_document', {
-        id: item.id, include_text: false,
-      })));
-      if (!active || scope.signal.aborted) return;
-      setReply(existing => existing ?? { ...record.data, retained: true });
+      setReply(existing => existing ?? { ...restored, retained: true });
     }).catch(() => undefined);
     return () => { active = false; };
   }, [scope, selected, canAsk, canRead, loading, reply, hits, busy]);
-
-  useEffect(() => { if (!scope) setBusy(false); }, [scope]);
 
   const permitted = (operation: Operation) => !!scope && !loading && !!target?.permittedOperations.includes(operationName(operation));
 
@@ -203,7 +194,7 @@ function WebArchive({ view }: { view: NimiAppWebView }) {
   }
 
   async function keepReply(keep: boolean) {
-    if (!scope || !reply || !canAsk || !canRead || busy) return;
+    if (!scope || !reply?.sources.length || !canAsk || !canRead || busy) return;
     setBusy(true);
     setNotice('');
     try {
@@ -237,7 +228,7 @@ function WebArchive({ view }: { view: NimiAppWebView }) {
         : !canAsk && !canRead && !permitted('search_documents') && <p className="paperless-notice">{copy.permission}</p>}
       <section className="paperless-query">
         {targets.length > 1 && <label>{copy.choose}
-          <select disabled={busy} value={selected} onChange={event => chooseArchive(event.target.value)}>
+          <select disabled={busy} value={selected} onChange={event => { clearResults(); select(event.target.value); }}>
             <option value="">{copy.choose}</option>
             {targets.map(row => <option key={row.targetRef} value={row.targetRef}>{row.displayName}</option>)}
           </select>
@@ -253,7 +244,7 @@ function WebArchive({ view }: { view: NimiAppWebView }) {
         {busy && <p role="status">{copy.loadingReply}</p>}
         {error && <p role="alert">{error}</p>}
       </section>
-      {(reply || hits) && <section className="paperless-results" aria-live="polite">
+      {scope && !loading && (reply || hits) && <section className="paperless-results" aria-live="polite">
         {reply && <p className="paperless-result-text">{reply.answer}</p>}
         <h2>{reply ? copy.sources : copy.results}</h2>
         {(reply?.sources ?? hits?.documents ?? []).length ? <ul>
@@ -264,11 +255,11 @@ function WebArchive({ view }: { view: NimiAppWebView }) {
         </ul> : <p>{copy.empty}</p>}
         {hits?.next_cursor && <button type="button" className="paperless-button" disabled={!permitted('search_documents') || busy}
           onClick={() => void run({ operation: 'search_documents', previous: hits })}>{copy.moreResults}</button>}
-        {reply && <button type="button" className="paperless-button" disabled={!permitted('ask_documents') || !canRead || busy}
+        {!!reply?.sources.length && <button type="button" className="paperless-button" disabled={!permitted('ask_documents') || !canRead || busy}
           onClick={() => void keepReply(!reply.retained)}>{reply.retained ? copy.clear : copy.keep}</button>}
         {notice && <p role="status">{notice}</p>}
       </section>}
-      {document && <section className="paperless-results" aria-live="polite"><h2>{document.title}</h2>
+      {scope && !loading && document && <section className="paperless-results" aria-live="polite"><h2>{document.title}</h2>
         <p className="paperless-result-text">{document.text}</p>
         {document.next_text_offset && <button type="button" className="paperless-button" disabled={!permitted('get_document') || busy}
           onClick={() => void run({ operation: 'get_document', id: document.id, previous: document })}>{copy.readMore}</button>}
