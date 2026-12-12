@@ -22,6 +22,8 @@ export interface RunSubject {
 }
 
 export interface EvalEnv {
+  /** A suspended workflow can be ruled out only by a definitive local mismatch. */
+  localMatchOnly?: boolean;
   ctx: AppContext;
   subject: RunSubject;
   /** Steps of the run (appended). */
@@ -215,13 +217,14 @@ export async function evaluateGroup(group: ConditionGroup, env: EvalEnv): Promis
   for (const item of items) {
     let ok: boolean;
     if (isGroup(item)) ok = await evaluateGroup(item, env);
+    else if (env.localMatchOnly && item.type === 'ai_question') ok = true;
     else {
       const started = Date.now();
       let details: Record<string, unknown>;
       try {
         [ok, details] = await evaluateOne(item, env);
       } catch (err) {
-        ok = false;
+        ok = env.localMatchOnly ?? false;
         details = { error: err instanceof Error ? err.message : String(err) };
       }
       env.steps.push({ idx: env.steps.length, kind: 'condition', name: conditionLabel(item), status: ok ? 'matched' : 'not_matched', details, durationMs: Date.now() - started });
@@ -258,9 +261,12 @@ function documentBlock(env: EvalEnv): string {
 async function aiCall<T>(env: EvalEnv, system: string, task: string, cacheKey: string): Promise<T & { cached: boolean }> {
   const { doc } = env.subject;
   const modified = doc.modified ?? '';
-  const cached = env.ctx.repos.workflows.cachedAnswer<T>(doc.id, modified, cacheKey);
+  const client = await env.ctx.llm();
+  client.requireReady();
+  const key = JSON.stringify([client.cacheKey, cacheKey]);
+  const cached = env.ctx.repos.workflows.cachedAnswer<T>(doc.id, modified, key);
   if (cached) return { ...cached, cached: true };
-  const res = await (await env.ctx.llm()).complete(
+  const res = await client.complete(
     [
       { role: 'system', content: system },
       { role: 'user', content: `${task}\n\n${documentBlock(env)}` },
@@ -270,7 +276,7 @@ async function aiCall<T>(env: EvalEnv, system: string, task: string, cacheKey: s
   env.ctx.recordUsage('workflow', res, doc.id);
   env.tokens.used += res.usage.totalTokens;
   const parsed = extractJsonObject<T>(res.text);
-  env.ctx.repos.workflows.cacheAnswer(doc.id, modified, cacheKey, parsed);
+  env.ctx.repos.workflows.cacheAnswer(doc.id, modified, key, parsed);
   return { ...parsed, cached: false };
 }
 

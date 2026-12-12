@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ensureNimiShellMounted,
   invokeShell,
   listenShell,
   type NimiAppScope,
+  type NimiShellEvents,
 } from '@nimiplatform/app-shell/runtime';
 import { mountArchive } from './mount';
 
 function DesktopArchive({ scope }: { scope: NimiAppScope }) {
+  const frame = useRef<HTMLIFrameElement>(null);
   const [key, setKey] = useState('');
   const [active, setActive] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -28,6 +30,31 @@ function DesktopArchive({ scope }: { scope: NimiAppScope }) {
       alive = false;
     };
   }, [scope]);
+  useEffect(() => {
+    if (!url || !shell) return;
+    const origin = new URL(url).origin;
+    const syncAppearance = (event: MessageEvent) => {
+      if (event.source !== frame.current?.contentWindow || event.origin !== origin || scope.signal.aborted) return;
+      const data = event.data;
+      if (data?.type !== 'paperless.appearance' || (data.lang !== 'en' && data.lang !== 'de') ||
+          (data.scheme !== 'light' && data.scheme !== 'dark')) return;
+      document.documentElement.lang = data.lang;
+      document.documentElement.dataset.nimiScheme = data.scheme;
+    };
+    const onSlotChange = ({ detail }: NimiShellEvents['nimi:slot-change']) => {
+      if (!scope.signal.aborted && detail.slotId === 'main') {
+        frame.current?.contentWindow?.postMessage({ type: 'paperless.text-model-changed' }, origin);
+      }
+    };
+    window.addEventListener('message', syncAppearance);
+    shell.addEventListener('nimi:slot-change', onSlotChange);
+    return () => {
+      window.removeEventListener('message', syncAppearance);
+      shell.removeEventListener('nimi:slot-change', onSlotChange);
+      delete document.documentElement.dataset.nimiScheme;
+      document.documentElement.lang = 'en';
+    };
+  }, [scope, url]);
   if (error) return <p className="paperless-waiting" role="alert">{error}</p>;
   if (!url) return <p className="paperless-waiting" role="status">Opening your archive…</p>;
   return (
@@ -71,6 +98,7 @@ function DesktopArchive({ scope }: { scope: NimiAppScope }) {
         {shareError && <p role="alert">{shareError}</p>}
       </details>
       <iframe
+        ref={frame}
         title="Paperless-AI archive"
         src={url}
         className="min-h-0 w-full flex-1 border-0"
@@ -84,16 +112,14 @@ if (typeof document !== 'undefined' && !document.getElementById('nimi-shell-boot
   const script = document.createElement('script');
   script.type = 'application/json';
   script.id = 'nimi-shell-bootstrap';
-  script.textContent = JSON.stringify(__PAPERLESS_DESKTOP_BOOTSTRAP__);
+  script.textContent = JSON.stringify(__NIMI_APP_SHELL_BOOTSTRAP__);
   (document.head ?? document.documentElement).appendChild(script);
 }
 
 const shell = ensureNimiShellMounted(document);
 const unlistenMenu = listenShell('nimi.chrome.command', (event) => {
   const commandId = (event.payload as { commandId?: unknown } | null)?.commandId;
-  if (commandId === 'app.nimi-account' && shell?.session?.account?.kind === 'home-managed') {
-    void shell.session.account.openAccountOwner();
-  }
+  if (commandId === 'app.nimi-account') shell?.openCenter({ section: 'account' });
 });
 const dispose = mountArchive(true, (view) => view.scope && <DesktopArchive scope={view.scope} />);
 import.meta.hot?.dispose(() => {

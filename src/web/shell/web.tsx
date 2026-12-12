@@ -4,6 +4,8 @@ import type { NimiAppWebView } from '@nimiplatform/app-shell';
 import { language, mountArchive } from './mount';
 import { questionResult, readDocumentText, readSearchResults, restoreQuestion, savedQuestion, type DocumentText, type SearchResults } from './archive-pages';
 
+document.documentElement.lang = language;
+
 const copy = {
   en: {
     title: 'Your Paperless archive',

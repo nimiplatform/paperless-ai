@@ -12,6 +12,7 @@ import { canRead, isAdmin, readableLibraries, roleIn, userIdOf, type AccessScope
 import { audit } from '../access/context.js';
 import { workflowDefinitionSchema } from '../workflows/schema.js';
 import { lockedRuleWorkflows } from '../workflows/promptRules.js';
+import { MODEL_REVIEW_REQUIRED } from '../workflows/storage.js';
 import { verifySmtp } from '../workflows/notify.js';
 import { LocalBackend } from '../archive/backend.js';
 import { BUILTIN_ONLY_ACTIONS, BUILTIN_ONLY_TRIGGERS, type RunStatus, type Workflow, type WorkflowDefinition, type WorkflowRun } from '../../shared/workflows.js';
@@ -117,6 +118,7 @@ export const workflowRoutes =
     app.patch('/api/workflows/:id', { schema: { params: id, body: z.object({ enabled: z.boolean() }) } }, async (req) => {
       const cur = get(req.access!, req.params.id);
       if (!editable(req.access!, cur.libraryId)) throw new HttpProblem(403, 'You cannot change this workflow');
+      if (cur.suspendedReason === MODEL_REVIEW_REQUIRED) throw new HttpProblem(409, MODEL_REVIEW_REQUIRED);
       repo.setEnabled(req.params.id, req.body.enabled);
       workflows?.reloadSchedules();
       return { ok: true };
@@ -151,9 +153,12 @@ export const workflowRoutes =
         },
       },
       async (req) => {
-        const def = req.body.workflow ?? (req.body.workflowId !== undefined ? ([...lockedRuleWorkflows(ctx), ...repo.list()].find((w) => w.id === req.body.workflowId) ?? null) : null);
+        const saved = req.body.workflowId === undefined ? undefined : req.body.workflowId > 0
+          ? get(req.access!, req.body.workflowId)
+          : lockedRuleWorkflows(ctx).find((w) => w.id === req.body.workflowId);
+        if (saved?.suspendedReason === MODEL_REVIEW_REQUIRED) throw new HttpProblem(409, MODEL_REVIEW_REQUIRED);
+        const def = req.body.workflow ?? saved;
         if (!def) throw new HttpProblem(400, 'Send a workflow or the id of one');
-        if (req.body.workflowId !== undefined && req.body.workflowId > 0) get(req.access!, req.body.workflowId);
         // A workflow that is not saved (yet) is tested by the one who may save it.
         if (req.body.workflow && !editable(req.access!, req.body.workflow.libraryId))
           throw new HttpProblem(403, req.body.workflow.libraryId === null ? 'Only administrators can test global workflows' : 'Only owners of the library can test its workflows');

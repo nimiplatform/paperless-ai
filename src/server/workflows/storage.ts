@@ -7,6 +7,37 @@ import type { Db } from '../db/database.js';
 import type { RunStatus, RunStep, TriggerType, Workflow, WorkflowDefinition, WorkflowRun } from '../../shared/workflows.js';
 import { workflowDefinitionSchema } from './schema.js';
 
+export const MODEL_REVIEW_REQUIRED = 'This workflow used a separate model. Review and save it to use the archive text model.';
+
+/** Retain the original revision for audit. Never resume a queued run on a different model. */
+export function migrateWorkflowModels(db: Db): void {
+  const rows = db.prepare(`SELECT id, actions FROM workflows WHERE json_valid(actions) AND actions LIKE '%"model"%'`).all() as { id: number; actions: string }[];
+  const update = db.prepare('UPDATE workflows SET actions = ?, suspended_reason = COALESCE(suspended_reason, ?) WHERE id = ?');
+  for (const row of rows) {
+    const actions = JSON.parse(row.actions);
+    if (!Array.isArray(actions)) continue;
+    let changed = false;
+    let review = false;
+    for (const action of actions) {
+      if (action?.type !== 'analyze' || !Object.hasOwn(action.overrides ?? {}, 'model')) continue;
+      const previous = action.overrides.model;
+      delete action.overrides.model;
+      changed = true;
+      if (previous && previous !== 'main') review = true;
+    }
+    if (changed) update.run(JSON.stringify(actions), review ? MODEL_REVIEW_REQUIRED : null, row.id);
+  }
+  db.prepare(`
+    UPDATE workflow_runs SET status='skipped', error=?, finished_at=?
+    WHERE status IN ('queued','running') AND EXISTS (
+      SELECT 1 FROM workflow_revisions r, json_each(r.definition, '$.actions') a
+      WHERE r.workflow_id = workflow_runs.workflow_id AND r.revision = workflow_runs.revision
+        AND json_extract(a.value, '$.type') = 'analyze'
+        AND json_extract(a.value, '$.overrides.model') NOT IN ('', 'main')
+    )
+  `).run(MODEL_REVIEW_REQUIRED, Date.now());
+}
+
 export const WORKFLOW_SCHEMA = `
 CREATE TABLE workflows (
   id INTEGER PRIMARY KEY,

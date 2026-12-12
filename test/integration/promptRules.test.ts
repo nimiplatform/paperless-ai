@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { HistoryItem, LibraryPrompt, PromptLibrary } from '../../src/shared/api.js';
 import type { PromptRulesInfo } from '../../src/shared/promptRules.js';
 import { configSchema, promptRuleSchema, type PromptRuleInput } from '../../src/server/config/schema.js';
+import { lenientParse } from '../../src/server/config/store.js';
+import { MODEL_REVIEW_REQUIRED } from '../../src/server/workflows/storage.js';
 import { enabledFields } from '../../src/server/processing/prompt.js';
 import { matchesConditions, ruleProcessing, type DocumentFacts } from '../../src/server/processing/promptRules.js';
 import { emptyConditions } from '../../src/shared/promptRules.js';
@@ -82,6 +84,43 @@ const reply = (req: ChatRequestInfo) =>
     : analysisJson({ title: 'Electricity bill', correspondent: 'City Power', tags: ['Rechnung'], document_type: 'Invoice', custom_fields: [{ field_name: 'Amount', value: '89.50 EUR' }] });
 
 describe('prompt rules', () => {
+  it('requires review of the individual migrated workflow, including before an AI condition', async () => {
+    const { hh, ids } = await setup(() => []);
+    const cookie = await hh.login();
+    hh.paperless.addDocument({ id: 1, content: 'A worksheet about fractions for grade 6.', tags: [50] });
+    const { config } = lenientParse({ processing: { promptRules: [
+      { name: 'School', prompt: ids.teaching, match: { tagsAny: ['Unterricht'] }, overrides: { model: 'other' } },
+      { name: 'Home', prompt: ids.household },
+    ] } });
+    hh.ctx.config.update({ processing: { promptRules: config.processing.promptRules } });
+    const repo = hh.ctx.repos.workflows;
+    const [school, home] = repo.list({ trigger: 'analysis.before' });
+    const original = repo.revision(school.id, school.revision);
+    expect(school.suspendedReason).toBe(MODEL_REVIEW_REQUIRED);
+    const blocked = await hh.inject({ method: 'PUT', url: '/api/prompt-rules', headers: { cookie },
+      payload: { rules: [{ name: home.name, enabled: false, prompt: ids.household }] } });
+    expect(blocked.statusCode).toBe(409);
+    expect(repo.revision(school.id, school.revision)).toEqual(original);
+    expect(repo.get(home.id)?.enabled).toBe(true);
+    const analyze = () => hh.inject({ method: 'POST', url: '/api/documents/1/analyze', headers: { cookie } });
+    expect((await analyze()).statusCode).toBe(409);
+    const aiRule = {
+      ...school,
+      conditions: { op: 'all' as const, items: [{ type: 'ai_question' as const, question: 'Is this a worksheet?', expect: true }] },
+    };
+    const aiId = repo.create(aiRule, null);
+    repo.suspend(aiId, MODEL_REVIEW_REQUIRED);
+    const review = await hh.inject({ method: 'PUT', url: '/api/workflows/' + school.id, headers: { cookie }, payload: school });
+    expect(review.statusCode).toBe(200);
+    expect(repo.get(school.id)?.suspendedReason).toBeNull();
+    expect(repo.revision(school.id, school.revision)).toEqual(original);
+    expect((await analyze()).statusCode).toBe(409);
+    const dryRun = await hh.inject({ method: 'POST', url: '/api/workflows/dry-run', headers: { cookie },
+      payload: { documentId: 1, workflowId: aiId } });
+    expect(dryRun.statusCode).toBe(409);
+    expect(requestsByDocument(hh)).toEqual([]);
+  });
+
   it('analyses documents with the prompt and the settings of the first matching rule', async () => {
     const { hh, ids } = await setup(({ teaching }) => [
       {
@@ -93,7 +132,6 @@ describe('prompt rules', () => {
           customFields: ['Subject', 'Grade'],
           allowedTags: ['Mathe', 'Deutsch', 'Bruchrechnung'],
           allowedDocumentTypes: ['Arbeitsblatt', 'Test'],
-          model: 'small-local-model',
         },
       },
     ]);
@@ -104,7 +142,7 @@ describe('prompt rules', () => {
 
     const [school, home] = [...requestsByDocument(hh)].sort((a) => (a.user.includes('worksheet') ? -1 : 1));
     expect(school.system.startsWith(TEACHING)).toBe(true);
-    expect(school.model).toBe('small-local-model');
+    expect(school.model).toBe('Fixture text');
     expect(school.properties).not.toContain('correspondent');
     expect(school.system).toContain('ONLY use tags from this list: Mathe, Deutsch, Bruchrechnung');
     expect(school.system).toContain('document_type: ONLY use one of: Arbeitsblatt, Test');
@@ -169,7 +207,7 @@ describe('prompt rules', () => {
       18: 'Everything else',
     };
     for (const [id, name] of Object.entries(expected)) expect((await match(Number(id)))?.name, `document ${id}`).toBe(name);
-    expect(await match(11)).toMatchObject({ promptId: ids.teaching, promptName: 'Teaching material', model: null });
+    expect(await match(11)).toMatchObject({ promptId: ids.teaching, promptName: 'Teaching material' });
 
     // Without the permission to view users the owner can still be given by id
     hh.paperless.users = null;
@@ -236,11 +274,17 @@ describe('prompt rules', () => {
     const rule = { name: 'School', prompt: ids.teaching, match: { tagsAny: ['Unterricht'] }, overrides: { functions: { correspondent: false } } };
     expect((await put([rule], hh.apiKeyHeaders())).statusCode).toBe(403);
     expect((await put([{ ...rule, prompt: 999 }])).statusCode).toBe(400);
+    expect((await put([{ ...rule, overrides: { model: 'ocr' } }])).statusCode).toBe(400);
+    expect((await hh.inject({
+      method: 'POST', url: '/api/workflows', headers: { cookie },
+      payload: { name: 'Untrusted override', trigger: { type: 'analysis.before' },
+        actions: [{ type: 'analyze', prompt: ids.teaching, overrides: { model: 'other-text' } }] },
+    })).statusCode).toBe(400);
     const saved = await put([rule]);
     expect(saved.statusCode).toBe(200);
     const info = await get();
-    expect(info).toMatchObject({ locked: null, storagePaths: ['Schule'], owners: ['lehrerin'], customFields: ['Amount', 'Subject', 'Grade'], model: 'Fixture text' });
-    expect(info.rules).toMatchObject([{ name: 'School', enabled: true, promptId: ids.teaching, promptName: 'Teaching material', problem: null, overrides: { functions: { correspondent: false }, customFields: null, model: '' } }]);
+    expect(info).toMatchObject({ locked: null, storagePaths: ['Schule'], owners: ['lehrerin'], customFields: ['Amount', 'Subject', 'Grade'] });
+    expect(info.rules).toMatchObject([{ name: 'School', enabled: true, promptId: ids.teaching, promptName: 'Teaching material', problem: null, overrides: { functions: { correspondent: false }, customFields: null } }]);
 
     // A prompt used by a rule cannot be deleted
     const del = await hh.inject({ method: 'DELETE', url: `/api/prompts/${ids.teaching}`, headers: { cookie } });

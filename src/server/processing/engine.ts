@@ -91,8 +91,6 @@ export class ProcessingEngine extends EventEmitter<{ job: [documentId: number, o
   private stopped = false;
   private lastScanAt: number | null = null;
   private lastError: string | null = null;
-  /** The AI model was used since the queue was last empty. */
-  /** Models used since the queue was last empty (null = the one of the AI settings). */
   /** Rate limited by the AI provider: no new analyses before this time. */
   private cooldownUntil = 0;
   private cooldownTimer: NodeJS.Timeout | null = null;
@@ -505,7 +503,6 @@ export class ProcessingEngine extends EventEmitter<{ job: [documentId: number, o
         customPrompt: job.prompt ?? shaping?.prompt?.prompt,
         filename: doc.original_file_name,
         processing: shaping?.processing,
-        model: shaping?.model ?? undefined,
         libraryId: doc.library_id ?? null,
       });
       if (info) info.stage = 'saving';

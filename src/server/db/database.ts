@@ -1,6 +1,6 @@
 import { ARCHIVE_SCHEMA, LIB_FTS } from '../archive/schema.js';
 import { COUNTER_TRIGGERS, rebuildCounters, SORT_INDEXES } from '../archive/counters.js';
-import { WORKFLOW_SCHEMA } from '../workflows/storage.js';
+import { migrateWorkflowModels, WORKFLOW_SCHEMA } from '../workflows/storage.js';
 import { MIGRATION_SCHEMA } from '../migration/schema.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -626,6 +626,7 @@ const MIGRATIONS: Migration[] = [
         CREATE INDEX lib_share_links_document ON lib_share_links(document_id);
       `),
   },
+  { version: 27, name: 'remove prompt and workflow model overrides', up: migrateWorkflowModels },
 ];
 
 export function openDatabase(file: string): Db {

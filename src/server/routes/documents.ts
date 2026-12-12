@@ -398,13 +398,13 @@ export const documentRoutes =
           : undefined;
         // The manual review analyses like the automatic processing: with the prompt rule that applies.
         const plan = req.body?.prompt || processing ? null : await planAnalysis(ctx, doc, { record: false });
+        if (plan?.requiresReview && plan.skip) throw new HttpProblem(409, plan.skip);
         const result = await analyzeContent(ctx, ocr.storedText(doc) ?? doc.content ?? '', {
           feature: req.body?.prompt || processing ? 'playground' : 'manual',
           documentId: doc.id,
           customPrompt: req.body?.prompt ?? plan?.prompt?.prompt,
           filename: doc.original_file_name,
           processing: processing ?? plan?.processing,
-          model: plan?.model ?? undefined,
           libraryId: doc.library_id ?? null,
         });
         return { ...result, rule: describePlan(plan) };

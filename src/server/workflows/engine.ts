@@ -265,6 +265,7 @@ export class WorkflowEngine {
     const repo = this.ctx.repos.workflows;
     const wf = repo.get(run.workflowId);
     if (!wf) return repo.finish(run.id, 'skipped', 'The workflow was deleted');
+    if (wf.suspendedReason) return repo.finish(run.id, 'skipped', wf.suspendedReason);
     const def = repo.revision(wf.id, run.revision) ?? wf;
     const steps: RunStep[] = [];
     const persist = () => steps.forEach((s) => repo.addStep(run.id, s));

@@ -33,8 +33,6 @@ export interface PromptRuleOverrides {
   /** The AI may only use these tags / document types (created when missing); null = no list. */
   allowedTags: string[] | null;
   allowedDocumentTypes: string[] | null;
-  /** Model of the configured AI provider; empty = the one in the AI settings. */
-  model: string;
 }
 
 export interface PromptRuleConfig {
@@ -51,13 +49,12 @@ export interface PromptRulesInfo {
   rules: (PromptRuleConfig & { promptId: number | null; promptName: string | null; problem: string | null })[];
   /** Set by this environment variable – not editable in the web interface. */
   locked: string | null;
+  reviewRequired?: boolean;
   storagePaths: string[];
   /** Paperless users (empty without the permission to view users). */
   owners: string[];
   /** The custom fields of the processing settings. */
   customFields: string[];
-  /** The model of the AI settings (default of a rule). */
-  model: string;
   /** More workflows run before the analysis that do not fit the rule shape (edited under Workflows). */
   otherWorkflows?: number;
 }
@@ -68,8 +65,6 @@ export interface MatchedPromptRule {
   name: string;
   promptId: number;
   promptName: string;
-  /** Own model of the rule, null = the one of the AI settings. */
-  model: string | null;
 }
 
 export function emptyConditions(): PromptRuleConditions {
@@ -77,7 +72,7 @@ export function emptyConditions(): PromptRuleConditions {
 }
 
 export function emptyOverrides(): PromptRuleOverrides {
-  return { functions: {}, customFields: null, restrict: {}, allowedTags: null, allowedDocumentTypes: null, model: '' };
+  return { functions: {}, customFields: null, restrict: {}, allowedTags: null, allowedDocumentTypes: null };
 }
 
 export function ruleLabel(rule: Pick<PromptRuleConfig, 'name'>, index: number): string {

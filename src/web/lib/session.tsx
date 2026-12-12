@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { SessionInfo } from '@shared/api';
 import { get, onUnauthorized } from './api';
-import { t } from './i18n';
+import { lang, t } from './i18n';
 
 interface SessionContextValue {
   session: SessionInfo | null;
@@ -49,7 +49,10 @@ export type ThemePref = 'light' | 'dark' | 'system';
 
 function apply(pref: ThemePref) {
   const dark = pref === 'dark' || (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const scheme = dark ? 'dark' : 'light';
+  document.documentElement.dataset.theme = scheme;
+  const parentOrigin = window.location.ancestorOrigins?.[0];
+  if (parentOrigin) window.parent.postMessage({ type: 'paperless.appearance', lang, scheme }, parentOrigin);
 }
 
 type ThemeContextValue = [ThemePref, (pref: ThemePref) => void];

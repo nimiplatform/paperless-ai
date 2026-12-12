@@ -20,8 +20,6 @@ export interface AnalyzeOptions {
   signal?: AbortSignal;
   /** Processing settings for this analysis only (prompt rules, testing the prompt wizard before saving). */
   processing?: AppConfig['processing'];
-  /** Another model of the configured provider (prompt rules). */
-  model?: string | null;
   /** Library of the document (built-in archive): its tags, correspondents and types are offered to the AI. */
   libraryId?: number | null;
 }
@@ -55,7 +53,7 @@ export async function buildPromptContext(
 export async function analyzeContent(ctx: AppContext, rawContent: string, opts: AnalyzeOptions): Promise<AnalysisResult> {
   const content = normalizeContent(rawContent);
   if (content.length < 10) throw new UserError('The document has no (or almost no) text content. Is OCR finished?');
-  const llm = await ctx.llm(opts.model);
+  const llm = await ctx.llm();
   const cfg = {...ctx.cfg, processing:opts.processing ?? ctx.cfg.processing, ai:{...ctx.cfg.ai,tokenLimit:llm.contextWindow}};
   const promptCtx = await buildPromptContext(ctx, cfg.processing, opts.libraryId ?? null);
   const promptOpts = { customPrompt: opts.customPrompt, filename: opts.filename };

@@ -1,7 +1,7 @@
 /**
  * The `analysis.before` trigger (docs/standalone/workflows.md §7.2): evaluated synchronously in the
  * processing job, exactly where the prompt rules were. The result is a copy of the processing
- * settings (prompt, functions, restrictions, allowed lists, model) or "skip". Prompt building,
+ * settings (prompt, functions, restrictions, allowed lists) or "skip". Prompt building,
  * planning the update and the calendar use that copy, so nothing else needs to know.
  */
 import type { AppContext } from '../context.js';
@@ -11,6 +11,7 @@ import type { PromptRow } from '../db/promptsRepo.js';
 import { processingWith, rulePrompt } from '../processing/promptRules.js';
 import { evaluateGroup, type RunSubject } from './evaluate.js';
 import { lockedRuleWorkflows } from './promptRules.js';
+import { MODEL_REVIEW_REQUIRED } from './storage.js';
 import type { MatchedPromptRule, PromptRuleOverrides } from '../../shared/promptRules.js';
 import type { RunStep, Workflow } from '../../shared/workflows.js';
 import { logger } from '../logger.js';
@@ -24,10 +25,9 @@ export interface AnalysisPlan {
   source: { workflowId: number; name: string; index: number } | null;
   prompt: PromptRow | null;
   processing: Processing;
-  /** Own model, null = the one of the AI settings. */
-  model: string | null;
   /** Reason when a workflow skips the analysis. */
   skip: string | null;
+  requiresReview?: boolean;
 }
 
 /** The analysis with an explicit prompt and overrides (an "analyze" action of another trigger). */
@@ -36,7 +36,6 @@ export function planFromAction(ctx: AppContext, prompt: PromptRow | null, overri
     source: { workflowId: 0, name: workflow, index: -1 },
     prompt,
     processing: processingWith(ctx.cfg.processing, overrides, prompt?.prompt ?? null),
-    model: overrides.model || null,
     skip: null,
   };
 }
@@ -46,12 +45,20 @@ export function planFromAction(ctx: AppContext, prompt: PromptRow | null, overri
  * order. Returns null when none applies – the processing settings are used unchanged.
  */
 export async function planAnalysis(ctx: AppContext, doc: ArchiveDocument, opts: { record: boolean; intake?: RunSubject['intake'] }): Promise<AnalysisPlan | null> {
-  const stored = ctx.repos.workflows.list({ trigger: 'analysis.before', enabledOnly: true, libraryIds: doc.library_id != null ? [doc.library_id] : null });
+  const stored = ctx.repos.workflows.list({ trigger: 'analysis.before', libraryIds: doc.library_id != null ? [doc.library_id] : null })
+    .filter((wf) => wf.enabled && (!wf.suspendedReason || wf.suspendedReason === MODEL_REVIEW_REQUIRED));
   const workflows: Workflow[] = [...lockedRuleWorkflows(ctx).filter((w) => w.enabled), ...stored];
   if (!workflows.length) return null;
   const subject: RunSubject = { doc, meta: ctx.metadata(doc.library_id ?? null), intake: opts.intake ?? {} };
+  // Never ask an AI condition about a document whose previous route needs review.
+  for (const wf of workflows) {
+    if (wf.suspendedReason !== MODEL_REVIEW_REQUIRED) continue;
+    const possible = await evaluateGroup(wf.conditions, { ctx, subject, steps: [], tokens: { used: 0 }, localMatchOnly: true });
+    if (possible) return { ...base(ctx), requiresReview: true, skip: `${wf.name} – ${MODEL_REVIEW_REQUIRED}` };
+  }
   let plan: AnalysisPlan | null = null;
   for (const [index, wf] of workflows.entries()) {
+    if (wf.suspendedReason) continue;
     const steps: RunStep[] = [];
     const matched = await evaluateGroup(wf.conditions, { ctx, subject, steps, tokens: { used: 0 } });
     if (!matched) continue;
@@ -78,10 +85,9 @@ export async function planAnalysis(ctx: AppContext, doc: ArchiveDocument, opts: 
           source: { workflowId: wf.id, name: wf.name, index },
           prompt: prompt ?? cur.prompt,
           processing: processingWith(cur.processing, action.overrides, prompt?.prompt ?? null),
-          model: action.overrides.model || cur.model,
           skip: cur.skip,
         };
-        step.details = { prompt: prompt?.name ?? 'system prompt', model: action.overrides.model || null };
+        step.details = { prompt: prompt?.name ?? 'system prompt' };
         applied = true;
       }
     }
@@ -96,11 +102,11 @@ export async function planAnalysis(ctx: AppContext, doc: ArchiveDocument, opts: 
 }
 
 function base(ctx: AppContext): AnalysisPlan {
-  return { source: null, prompt: null, processing: ctx.cfg.processing, model: null, skip: null };
+  return { source: null, prompt: null, processing: ctx.cfg.processing, skip: null };
 }
 
 /** For the review page and the prompt rules view: the rule (workflow) a document would be analysed with. */
 export function describePlan(plan: AnalysisPlan | null): MatchedPromptRule | null {
   if (!plan?.source || !plan.prompt) return null;
-  return { index: plan.source.index, name: plan.source.name, promptId: plan.prompt.id, promptName: plan.prompt.name, model: plan.model };
+  return { index: plan.source.index, name: plan.source.name, promptId: plan.prompt.id, promptName: plan.prompt.name };
 }

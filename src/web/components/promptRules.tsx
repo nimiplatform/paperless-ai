@@ -104,7 +104,6 @@ function describeOverrides(r: PromptRuleConfig): string[] {
   if (only.length) out.push(t('only existing {list}', { list: only.join(', ') }));
   if (o.allowedTags) out.push(t('tags from a list ({n})', { n: o.allowedTags.length }));
   if (o.allowedDocumentTypes) out.push(t('types from a list ({n})', { n: o.allowedDocumentTypes.length }));
-  if (o.model) out.push(t('model {model}', { model: o.model }));
   return out;
 }
 
@@ -117,6 +116,7 @@ export function PromptRulesCard({ prompts, onChanged }: { prompts: LibraryPrompt
   const [busy, setBusy] = useState(false);
   const rules = info.data?.rules ?? [];
   const locked = info.data?.locked ?? null;
+  const reviewRequired = info.data?.reviewRequired;
 
   const save = async (next: PromptRuleConfig[], message?: string) => {
     setBusy(true);
@@ -175,7 +175,7 @@ export function PromptRulesCard({ prompts, onChanged }: { prompts: LibraryPrompt
         <Button
           size="sm"
           icon={<Plus className="size-3.5" />}
-          disabled={Boolean(locked) || !prompts.length || busy}
+          disabled={Boolean(locked) || reviewRequired || !prompts.length || busy}
           onClick={add}
         >
           {t('Add rule')}
@@ -183,6 +183,11 @@ export function PromptRulesCard({ prompts, onChanged }: { prompts: LibraryPrompt
       }
     >
       {info.error && <Alert tone="danger">{info.error}</Alert>}
+      {reviewRequired && (
+        <Alert tone="warn" className="mb-3">
+          {t('Review and save each suspended rule in Workflows before editing this list.')}
+        </Alert>
+      )}
       {locked && (
         <Alert tone="warn" className="mb-3">
           {t('The rules are set by the environment variable {name} and cannot be changed here.', { name: locked })}
@@ -235,7 +240,7 @@ export function PromptRulesCard({ prompts, onChanged }: { prompts: LibraryPrompt
                 )}
                 {r.problem && <div className="mt-1 text-xs text-danger">{r.problem}</div>}
               </div>
-              {!locked && (
+              {!locked && !reviewRequired && (
                 <div className="flex w-full shrink-0 items-center justify-end gap-1 sm:w-auto">
                   <Switch
                     label={<span className="sr-only">{t('Rule {n} enabled', { n: i + 1 })}</span>}
@@ -290,7 +295,7 @@ export function OverridesForm({
 }: {
   overrides: PromptRuleConfig['overrides'];
   onChange: (patch: Partial<PromptRuleConfig['overrides']>) => void;
-  info: Pick<PromptRulesInfo, 'customFields' | 'model'>;
+  info: Pick<PromptRulesInfo, 'customFields'>;
 }) {
   const meta = useMetadata();
   const tagNames = meta.tags.map((tag) => tag.name);
@@ -324,12 +329,6 @@ export function OverridesForm({
             onChange={(v) => setOverrides({ customFields: v.length ? v : null })}
             suggestions={info.customFields}
           />
-        </Field>
-        <Field
-          label={t('Model')}
-          hint={t('Of the configured AI provider. Empty: {model}.', { model: info.model || t('the model of the AI settings') })}
-        >
-          <Input value={o.model} placeholder={info.model} onChange={(e) => setOverrides({ model: e.target.value })} />
         </Field>
         <Field label={t('Allowed tags')} hint={t('The AI may only use these tags (created when missing). Empty: no list.')}>
           <TagInput
@@ -543,11 +542,7 @@ export function RuleBadge({ rule, fallback = true }: { rule: MatchedPromptRule |
   return (
     <Badge
       tone="info"
-      title={
-        rule.model
-          ? t('Prompt rule “{name}” · model {model}', { name: rule.name, model: rule.model })
-          : t('Prompt rule “{name}”', { name: rule.name })
-      }
+      title={t('Prompt rule “{name}”', { name: rule.name })}
     >
       <Split className="size-3" /> {rule.promptName}
       <span className="opacity-70">· {rule.name}</span>

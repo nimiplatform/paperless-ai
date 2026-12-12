@@ -72,7 +72,7 @@ export const promptRuleSchema = z.object({
     })
     .prefault({}),
   overrides: z
-    .object({
+    .strictObject({
       functions: z
         .object({
           tags: inherit,
@@ -90,8 +90,6 @@ export const promptRuleSchema = z.object({
       /** The AI may only use these tags / document types (created when missing); null = no list. */
       allowedTags: nameList.nullable().default(null),
       allowedDocumentTypes: nameList.nullable().default(null),
-      /** Model of the configured AI provider for these documents; empty = the one in the AI settings. */
-      model: z.string().trim().max(200).default(''),
     })
     .prefault({}),
 });
@@ -335,7 +333,7 @@ export const configSchema = z.object({
       /** The AI may only choose these document types (created when missing); empty = no list. Set by prompt rules. */
       allowedDocumentTypes: tagList,
       /** Prompt rules (prompt library): which prompt and settings a document is analysed with. */
-      promptRules: z.array(promptRuleSchema).max(50).default([]),
+      promptRules: z.array(promptRuleSchema.extend({ reviewRequired: z.literal(true).optional() })).max(50).default([]),
       /** Documents analysed in parallel. */
       concurrency: z.coerce.number().int().min(1).max(8).default(1),
       /** Failed documents are retried on later scans until this many attempts were made. */

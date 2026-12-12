@@ -1,26 +1,18 @@
 @import "tailwindcss";
 
 :root {
-  --paperless-bg: #ffffff;
-  --paperless-fg: #162426;
-  --paperless-muted: #425a5d;
-  --paperless-border: #ccd8d5;
-  --paperless-field-border: #829891;
-  --paperless-primary-bg: #25545c;
-  --paperless-primary-fg: #ffffff;
+  color-scheme: light dark;
+  --paperless-bg: light-dark(#ffffff, #121718);
+  --paperless-fg: light-dark(#162426, #e7f0ef);
+  --paperless-muted: light-dark(#425a5d, #9eb3b0);
+  --paperless-border: light-dark(#ccd8d5, #2c3a3c);
+  --paperless-field-border: light-dark(#829891, #536966);
+  --paperless-primary-bg: light-dark(#25545c, #a4d9df);
+  --paperless-primary-fg: light-dark(#ffffff, #122c37);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paperless-bg: #121718;
-    --paperless-fg: #e7f0ef;
-    --paperless-muted: #9eb3b0;
-    --paperless-border: #2c3a3c;
-    --paperless-field-border: #536966;
-    --paperless-primary-bg: #a4d9df;
-    --paperless-primary-fg: #122c37;
-  }
-}
+:root[data-nimi-scheme="dark"] { color-scheme: dark; }
+:root[data-nimi-scheme="light"] { color-scheme: light; }
 
 html, body, #root {
   height: 100%;

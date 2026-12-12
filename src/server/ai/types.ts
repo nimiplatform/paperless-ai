@@ -35,14 +35,13 @@ export type StreamChunk = { type: 'delta'; text: string } | { type: 'usage'; usa
 
 export interface LlmClient {
   readonly provider: string;
+  readonly cacheKey: string;
   readonly model: string;
   /** Context window in tokens the client should plan with. */
   readonly contextWindow: number;
   complete(messages: ChatMessage[], opts?: CompletionOptions): Promise<CompletionResult>;
   stream(messages: ChatMessage[], opts?: CompletionOptions): AsyncGenerator<StreamChunk>;
-  /** Lightweight connectivity/auth check. Throws on failure. */
-  ping(signal?: AbortSignal): Promise<void>;
-  listModels(signal?: AbortSignal): Promise<string[]>;
+  requireReady(): void;
   /** Free the model's memory (local providers). */
   unload?(): Promise<void>;
 }

@@ -117,8 +117,8 @@ function WorkflowList() {
                     <Badge tone={w.libraryId === null ? 'accent' : 'neutral'}>{libName(w.libraryId) ?? t('all libraries')}</Badge>
                   )}
                   {w.suspendedReason && (
-                    <Badge tone="warn" title={w.suspendedReason}>
-                      <AlertTriangle className="mr-1 size-3" /> {t('suspended')}
+                    <Badge tone="warn">
+                      <AlertTriangle className="mr-1 size-3" /> {t('suspended')} · {w.suspendedReason}
                     </Badge>
                   )}
                   {w.stats?.rateLimited && <Badge tone="warn">{t('rate limited')}</Badge>}
@@ -142,6 +142,7 @@ function WorkflowList() {
               {canEdit(w) && (
                 <Switch
                   checked={w.enabled}
+                  disabled={Boolean(w.suspendedReason)}
                   onChange={(v) => void toggle(w, v)}
                   label={<span className="sr-only">{t('Enabled')}</span>}
                 />

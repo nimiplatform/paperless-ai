@@ -19,7 +19,7 @@ import {
   Tags,
   Wand2,
 } from 'lucide-react';
-import type { AnalysisResult, DocumentSummary, PromptLibrary } from '@shared/api';
+import type { AnalysisResult, DocumentSummary } from '@shared/api';
 import {
   buildWizardPrompt,
   TAG_AVOID_LABELS,
@@ -29,7 +29,7 @@ import {
 } from '@shared/promptWizard';
 import type { Config } from '../components/settingsForms';
 import { Page } from '../components/Layout';
-import { SavePromptModal } from '../components/promptLibrary';
+import { SavePromptModal, usePromptLibrary } from '../components/promptLibrary';
 import {
   Alert,
   Badge,
@@ -296,7 +296,7 @@ export default function PromptWizardPage() {
   const toast = useToast();
   const confirm = useConfirm();
   const [, navigate] = useLocation();
-  const library = useAsync((signal) => get<PromptLibrary>('/api/prompts', signal), []);
+  const library = usePromptLibrary();
   const [keeping, setKeeping] = useState(false);
   const meta = useMetadata();
   const [loaded, setLoaded] = useState<SettingsResponse | null>(null);

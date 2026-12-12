@@ -47,9 +47,9 @@ describe('setup wizard', () => {
     expect(invalid.json()).toMatchObject({ ok: false, message: expect.stringContaining('valid URL') });
   });
 
-  it('lists models of the AI provider during setup', async () => {
+  it('shows only the configured Nimi text model during setup', async () => {
     const res = await h.inject({ method: 'POST', url: '/api/setup/models', payload: { ai: setupConfig().ai } });
-    expect(res.json()).toEqual({ models: ['main'] });
+    expect(res.json()).toEqual({ models: ['Fixture text'] });
   });
 
   it('never sends preset secrets to another server before an account exists', async () => {

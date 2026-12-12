@@ -34,10 +34,9 @@ import {
   useConfirm,
   useToast,
 } from '../components/ui';
-import { importLegacyPrompts, RatePromptModal, SavePromptModal, ScoreBadge } from '../components/promptLibrary';
+import { importLegacyPrompts, RatePromptModal, SavePromptModal, ScoreBadge, usePromptLibrary } from '../components/promptLibrary';
 import { PromptRulesCard } from '../components/promptRules';
-import { api, errorMessage, get, post } from '../lib/api';
-import { useAsync } from '../lib/hooks';
+import { api, errorMessage, post } from '../lib/api';
 import { cn, formatDate, timeAgo } from '../lib/format';
 import { t } from '../lib/i18n';
 
@@ -47,7 +46,7 @@ export default function PromptsPage() {
   const toast = useToast();
   const confirm = useConfirm();
   const [, navigate] = useLocation();
-  const lib = useAsync((signal) => get<PromptLibrary>('/api/prompts', signal), []);
+  const lib = usePromptLibrary();
   const [useCase, setUseCase] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('score');

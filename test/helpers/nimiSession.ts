@@ -7,6 +7,7 @@ import type { NimiLocalAppScenarioExecuteOptions, NimiLocalAppTextTurnInput, Nim
 // Drive archive business tests at the same session boundary as the desktop Host.
 export function testArchiveSession(llm: MockLlm): ArchiveSession {
   async function answer(input: NimiLocalAppTextTurnSpecInput, selection: NimiAppAIConfigSelection | undefined, stream: boolean) {
+    if (selection?.slotId !== 'main') throw new Error('Archive text was submitted outside main');
     const messages = input.messages.map((m) => ({ role: m.role, content: m.text }));
     const body = {
       messages,
@@ -14,7 +15,7 @@ export function testArchiveSession(llm: MockLlm): ArchiveSession {
       stream,
       max_tokens: input.maxTokens,
       temperature: input.temperature,
-      model: !selection?.slotId || selection.slotId === 'main' ? 'Fixture text' : selection.slotId,
+      model: 'Fixture text',
       responseFormat: input.responseFormat,
     };
     const info: ChatRequestInfo = {
@@ -43,42 +44,44 @@ export function testArchiveSession(llm: MockLlm): ArchiveSession {
   };
   const services = {
     aiConfig: {
-      get: async (query?: { slotId?: string; includeRecords?: boolean }) => ({
-        record: { slotId: query?.slotId ?? 'main', revision: '1' },
-        revision: '1',
-        records: [{ slotId: 'main', revision: '1' }],
-        effectiveSelections: [
-          {
-            capabilityContract: 'text.generate',
-            state: 'ready',
-            resource: {
-              oneofKind: 'local',
-              local: {
-                label: !query?.slotId || query.slotId === 'main' ? 'Fixture text' : query.slotId,
-                loadoutRef: 'fixture-text',
+      get: async (query?: { slotId?: string }) => {
+        if (query?.slotId !== 'main') throw new Error('Archive text must read the main configuration');
+        return {
+          record: { slotId: 'main', revision: '1' },
+          revision: '1',
+          effectiveSelections: [
+            {
+              capabilityContract: 'text.generate',
+              state: 'ready',
+              resource: {
+                oneofKind: 'local',
+                local: {
+                  label: 'Fixture text',
+                  loadoutRef: 'fixture-text',
+                },
               },
-            },
-            capabilityProfile: {
-              wireDialect: 'openai',
-              inputRoles: [],
-              silentIgnoreFields: [],
-              detail: {
-                oneofKind: 'text',
-                text: {
-                  supportsStreaming: true,
-                  acceptedAttachmentMimes: ['image/png'],
-                  structuredOutput: {
-                    strictJsonSchemaSync: !llm.opts.rejectJsonSchema,
-                    strictJsonSchemaStream: false,
-                    jsonObjectSync: true,
-                    jsonObjectStream: true,
+              capabilityProfile: {
+                wireDialect: 'openai',
+                inputRoles: [],
+                silentIgnoreFields: [],
+                detail: {
+                  oneofKind: 'text',
+                  text: {
+                    supportsStreaming: true,
+                    acceptedAttachmentMimes: ['image/png'],
+                    structuredOutput: {
+                      strictJsonSchemaSync: !llm.opts.rejectJsonSchema,
+                      strictJsonSchemaStream: false,
+                      jsonObjectSync: true,
+                      jsonObjectStream: true,
+                    },
                   },
                 },
               },
             },
-          },
-        ],
-      }),
+          ],
+        };
+      },
     },
     ai: {
       artifacts: {

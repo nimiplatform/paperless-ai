@@ -19,6 +19,8 @@ import { OCR_QUALITY, OCR_QUALITY_PRESETS } from '../../shared/ocr.js';
 import { logger } from '../logger.js';
 import { describeError } from '../util/http.js';
 import { storedPaperlessToken, testAiConnection, testPaperlessConnection, withoutMaskedSecrets } from './connectionTests.js';
+import { ruleWorkflows } from '../workflows/promptRules.js';
+import { MODEL_REVIEW_REQUIRED } from '../workflows/storage.js';
 import { describeOidcError, discover, oidcUsable, passwordLoginAllowed } from '../oidc.js';
 
 const log = logger.child({ module: 'settings' });
@@ -44,6 +46,8 @@ export const settingsRoutes =
       },
       async (req, reply) => {
         const patch = withoutMaskedSecrets(req.body.config) as DeepPartial<AppConfig>;
+        if (patch.processing?.promptRules?.length && ruleWorkflows(ctx).some(({ workflow }) => workflow.suspendedReason))
+          return reply.code(409).send({ error: MODEL_REVIEW_REQUIRED });
         if (patch.paperless?.url !== undefined) patch.paperless.url = normalizePaperlessUrl(patch.paperless.url);
         if (patch.paperless?.publicUrl) patch.paperless.publicUrl = normalizePaperlessUrl(patch.paperless.publicUrl);
         // Secrets/setup state are never changed through this endpoint.
@@ -126,7 +130,7 @@ export const settingsRoutes =
             if (!res.ok) return reply.code(400).send({ error: res.message, step: 'paperless', canForce: true });
           }
           if (JSON.stringify(next.ai) !== JSON.stringify(prev.ai)) {
-            const res = await testAiConnection(ctx, next.ai);
+            const res = await testAiConnection(ctx);
             if (!res.ok) return reply.code(400).send({ error: res.message, step: 'ai', canForce: true });
           }
         }
@@ -167,14 +171,14 @@ export const settingsRoutes =
     app.post(
       '/api/settings/test-ai',
       { config: { auth: 'session' }, schema: { body: z.object({ ai: z.record(z.string(), z.unknown()) }) } },
-      async (req) => testAiConnection(ctx, req.body.ai as DeepPartial<AppConfig['ai']>),
+      async () => testAiConnection(ctx),
     );
 
     app.post(
       '/api/settings/models',
       { config: { auth: 'session' }, schema: { body: z.object({ ai: z.record(z.string(), z.unknown()) }) } },
-      async (req) => {
-        const res = await testAiConnection(ctx, req.body.ai as DeepPartial<AppConfig['ai']>, { modelsOnly: true });
+      async () => {
+        const res = await testAiConnection(ctx, true);
         return { models: (res.details?.models as string[] | undefined) ?? [], error: res.ok ? undefined : res.message };
       },
     );

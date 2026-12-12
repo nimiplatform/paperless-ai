@@ -25,7 +25,6 @@ export class NimiLlmClient implements LlmClient {
     limit: number,
     private readonly timeoutMs: number,
     private readonly snapshot: NimiAIConfigSnapshot,
-    private readonly slotId = 'main',
   ) {
     this.selection = snapshot.effectiveSelections.find((s) => s.capabilityContract === 'text.generate');
     const resource = this.selection?.resource;
@@ -43,7 +42,7 @@ export class NimiLlmClient implements LlmClient {
   private configSelection(): NimiAppAIConfigSelection {
     if (this.snapshot.record) {
       return {
-        slotId: this.snapshot.record.slotId,
+        slotId: 'main',
         expectedRevision: this.snapshot.record.revision,
         ...(this.selection?.resource?.oneofKind === 'local' && this.selection.localLoadoutRevision
           ? {
@@ -53,7 +52,11 @@ export class NimiLlmClient implements LlmClient {
           : {}),
       };
     }
-    return { slotId: this.slotId };
+    return { slotId: 'main' };
+  }
+
+  get cacheKey(): string {
+    return JSON.stringify([this.configSelection(), this.model]);
   }
 
   private turnSpec(messages: ChatMessage[], opts: CompletionOptions, streaming: boolean): NimiLocalAppTextTurnSpecInput {
@@ -156,18 +159,9 @@ export class NimiLlmClient implements LlmClient {
     }
   }
 
-  async listModels(signal?: AbortSignal) {
-    const snapshot = await this.session.services.aiConfig.get({ includeRecords: true });
+  requireReady() {
     this.session.signal.throwIfAborted();
-    signal?.throwIfAborted();
-    return (snapshot.records ?? []).map((record) => record.slotId);
-  }
-
-  async ping(signal?: AbortSignal) {
-    const snapshot = await this.session.services.aiConfig.get({ slotId: this.slotId });
-    this.session.signal.throwIfAborted();
-    signal?.throwIfAborted();
-    if (!snapshot.effectiveSelections.some((s) => s.capabilityContract === 'text.generate' && s.state === 'ready'))
+    if (this.selection?.state !== 'ready' || !this.model)
       throw new Error('Choose a text generation model in Nimi');
   }
 }

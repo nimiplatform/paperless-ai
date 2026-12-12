@@ -5,11 +5,18 @@ import { MockLlm } from '../helpers/mockLlm.js';
 import { testArchiveSession } from '../helpers/nimiSession.js';
 
 describe('archive text generation', () => {
+  it('does not treat an empty text configuration as connected', async () => {
+    const session = testArchiveSession(new MockLlm());
+    const snapshot = await session.services.aiConfig.get({ slotId: 'main' });
+    const client = new NimiLlmClient(session, 8192, 10000, { ...snapshot, effectiveSelections: [] });
+    expect(() => client.requireReady()).toThrow(/text generation/);
+  });
+
   it('keeps the selected slot, revision and reported model together', async () => {
     const session = testArchiveSession(new MockLlm());
     const execute = vi.spyOn(session.services.ai.scenario, 'execute');
     const snapshot = await session.services.aiConfig.get({ slotId: 'main' });
-    const client = new NimiLlmClient(session, 8192, 10000, snapshot, 'main');
+    const client = new NimiLlmClient(session, 8192, 10000, snapshot);
     const result = await client.complete([{ role: 'user', content: 'Give the document a title' }]);
     expect(result.model).toBe(
       snapshot.effectiveSelections[0].resource?.oneofKind === 'local'
@@ -23,7 +30,7 @@ describe('archive text generation', () => {
     const controller = new AbortController();
     const mock = new MockLlm();
     const session: ArchiveSession = { ...testArchiveSession(mock), signal: controller.signal };
-    const snapshot: NimiAIConfigSnapshot = await session.services.aiConfig.get();
+    const snapshot: NimiAIConfigSnapshot = await session.services.aiConfig.get({ slotId: 'main' });
     const client = new NimiLlmClient(session, 4096, 10000, snapshot);
     mock.reply(() => {
       controller.abort(new Error('Archive session ended'));

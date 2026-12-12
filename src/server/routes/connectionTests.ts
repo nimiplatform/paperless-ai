@@ -1,6 +1,6 @@
 import type { ConnectionTestResult } from '../../shared/api.js';
 import type { AppContext } from '../context.js';
-import { SECRET_MASK, type AppConfig, type DeepPartial } from '../config/schema.js';
+import { SECRET_MASK } from '../config/schema.js';
 import { isPlainObject } from '../config/store.js';
 import { normalizePaperlessUrl } from '../config/legacy.js';
 import { PaperlessClient } from '../paperless/client.js';
@@ -90,18 +90,13 @@ export async function testPaperlessConnection(rawUrl: string, token: string): Pr
   }
 }
 
-export async function testAiConnection(
-  ctx: AppContext,
-  ai: DeepPartial<AppConfig['ai']> | AppConfig['ai'],
-  /** trusted: a logged-in user runs the test (see storedPaperlessToken). */
-  opts: { modelsOnly?: boolean; trusted?: boolean } = {},
-): Promise<ConnectionTestResult> {
+export async function testAiConnection(ctx: AppContext, modelsOnly = false): Promise<ConnectionTestResult> {
   try {
     const client = await ctx.llm();
-    const models = await client.listModels(AbortSignal.timeout(20_000));
-    if (opts.modelsOnly) return { ok: true, message: 'Configured Nimi text routes', details: { models } };
+    client.requireReady();
+    if (modelsOnly) return { ok: true, message: 'Nimi text generation is configured', details: { models: [client.model] } };
     await client.complete([{ role: 'user', content: 'Reply with OK.' }], { maxTokens: 16, timeoutMs: 60_000 });
-    return { ok: true, message: 'Nimi completed a text generation request', details: { provider: 'nimi', models } };
+    return { ok: true, message: 'Nimi completed a text generation request', details: { provider: 'nimi', model: client.model } };
   } catch (err) {
     return { ok: false, message: describeError(err), details: { provider: 'nimi' } };
   }

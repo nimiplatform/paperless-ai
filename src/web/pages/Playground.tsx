@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'wouter';
 import { BookMarked, BookmarkPlus, Check, FileText, FlaskConical, Play, Save, Square, Wand2 } from 'lucide-react';
-import type { AnalysisResult, DocumentSummary, PromptLibrary } from '@shared/api';
+import type { AnalysisResult, DocumentSummary } from '@shared/api';
 import type { MatchedPromptRule } from '@shared/promptRules';
 import { Page } from '../components/Layout';
 import {
@@ -17,7 +17,7 @@ import {
   useConfirm,
   useToast,
 } from '../components/ui';
-import { importLegacyPrompts, SavePromptModal, ScoreBadge } from '../components/promptLibrary';
+import { importLegacyPrompts, SavePromptModal, ScoreBadge, usePromptLibrary } from '../components/promptLibrary';
 import { RuleBadge } from '../components/promptRules';
 import { errorMessage, get, post, put, qs } from '../lib/api';
 import { useAsync, useDebounced } from '../lib/hooks';
@@ -64,7 +64,7 @@ export default function PlaygroundPage() {
   const confirm = useConfirm();
   const meta = useMetadata();
   const [, navigate] = useLocation();
-  const library = useAsync((signal) => get<PromptLibrary>('/api/prompts', signal), []);
+  const library = usePromptLibrary();
   const settings = useAsync(
     () => get<{ config: { processing: { systemPrompt: string } }; defaults: { systemPrompt: string } }>('/api/settings'),
     [],

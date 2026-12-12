@@ -129,7 +129,7 @@ describe('settings', () => {
     const ai = await h.inject({ method: 'POST', url: '/api/settings/test-ai', headers: { cookie }, payload: { ai: { custom: { apiKey: SECRET_MASK } } } });
     expect(ai.json()).toMatchObject({ ok: true, details: { provider: 'nimi' } });
     const models = await h.inject({ method: 'POST', url: '/api/settings/models', headers: { cookie }, payload: { ai: { provider: 'ollama' } } });
-    expect(models.json()).toEqual({ models: ['main'] });
+    expect(models.json()).toEqual({ models: ['Fixture text'] });
   });
 
   it('checks the configured archive text route', async () => {

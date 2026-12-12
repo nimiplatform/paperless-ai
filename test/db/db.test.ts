@@ -5,6 +5,8 @@ import bcrypt from 'bcryptjs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { importLegacyDatabase, migrate, openDatabase, type Db } from '../../src/server/db/database.js';
 import { createRepos } from '../../src/server/db/repos.js';
+import { emptyOverrides } from '../../src/shared/promptRules.js';
+import { lenientParse } from '../../src/server/config/store.js';
 import { AppContext } from '../../src/server/context.js';
 import { verifyPassword } from '../../src/server/auth.js';
 import { makeTempDir } from '../helpers/appHarness.js';
@@ -94,12 +96,38 @@ function createLegacyDb(file: string): void {
 }
 
 describe('migrations', () => {
+  it('keeps old rule conditions and history without running a different model', () => {
+    const db = memoryDb();
+    const { workflows } = createRepos(db);
+    const overrides = { ...emptyOverrides(), allowedTags: ['Invoice'], model: 'ocr' };
+    const definition = {
+      name: 'Bills', libraryId: null, enabled: true, trigger: { type: 'analysis.before' as const },
+      conditions: { op: 'all' as const, items: [{ type: 'tags' as const, mode: 'any' as const, names: ['Bills'] }] },
+      actions: [{ type: 'analyze' as const, prompt: 3, overrides }], allowedLibraries: [], stopAfterMatch: true,
+    };
+    const id = workflows.create(definition, null);
+    const queued = workflows.enqueue({ workflowId: id, revision: 1, documentId: 1, trigger: 'analysis.before' });
+    const completed = workflows.enqueue({ workflowId: id, revision: 1, documentId: 2, trigger: 'analysis.before', status: 'succeeded' });
+    db.exec('DELETE FROM schema_migrations WHERE version = 27');
+    migrate(db);
+    const current = workflows.get(id)!;
+    expect(current.suspendedReason).toContain('Review');
+    expect(current.conditions).toEqual(definition.conditions);
+    expect(current.actions).toEqual([{ type: 'analyze', prompt: 3, overrides: { ...emptyOverrides(), allowedTags: ['Invoice'] } }]);
+    expect(workflows.revision(id, 1)).toEqual(definition);
+    expect(workflows.run(queued!)?.status).toBe('skipped');
+    expect(workflows.run(completed!)?.status).toBe('succeeded');
+    const { config } = lenientParse({ processing: { promptRules: [{ name: 'Bills', prompt: 3, overrides }] } });
+    expect(config.processing.promptRules[0]).toMatchObject({ enabled: true, reviewRequired: true, prompt: 3, overrides: { allowedTags: ['Invoice'] } });
+    expect(config.processing.promptRules[0].overrides).not.toHaveProperty('model');
+  });
+
   it('creates the schema and records applied migrations', () => {
     const db = memoryDb();
     const versions = (db.prepare('SELECT version FROM schema_migrations ORDER BY version').all() as { version: number }[]).map(
       (r) => r.version,
     );
-    expect(versions).toEqual(Array.from({ length: 26 }, (_, i) => i + 1));
+    expect(versions).toEqual(Array.from({ length: 27 }, (_, i) => i + 1));
     const tables = (db.prepare(`SELECT name FROM sqlite_master WHERE type IN ('table')`).all() as { name: string }[]).map(
       (t) => t.name,
     );
@@ -130,7 +158,7 @@ describe('migrations', () => {
     const db = memoryDb();
     migrate(db);
     migrate(db);
-    expect((db.prepare('SELECT COUNT(*) AS c FROM schema_migrations').get() as { c: number }).c).toBe(26);
+    expect((db.prepare('SELECT COUNT(*) AS c FROM schema_migrations').get() as { c: number }).c).toBe(27);
   });
 
   it('accepts "leave" as what happens to processed e-mails (and nothing unknown)', () => {

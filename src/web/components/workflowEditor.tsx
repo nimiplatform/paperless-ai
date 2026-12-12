@@ -736,7 +736,7 @@ function ActionEditor({
               <OverridesForm
                 overrides={a.overrides}
                 onChange={(patch) => onChange({ ...a, overrides: { ...a.overrides, ...patch } })}
-                info={{ customFields: data.ruleInfo?.customFields ?? [], model: data.ruleInfo?.model ?? '' }}
+                info={{ customFields: data.ruleInfo?.customFields ?? [] }}
               />
             </div>
           </details>
@@ -1258,7 +1258,7 @@ export function WorkflowEditor({
           )}
         </div>
         <div className="flex gap-2">
-          <Button icon={<FlaskConical className="size-4" />} onClick={() => setDry(true)}>
+          <Button disabled={Boolean(initial?.suspendedReason)} icon={<FlaskConical className="size-4" />} onClick={() => setDry(true)}>
             {t('Test with a document')}
           </Button>
           {!locked && (

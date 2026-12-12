@@ -160,17 +160,14 @@ export const systemRoutes =
     app.post(
       '/api/setup/test-ai',
       { config: { auth: 'setup' }, schema: { body: z.object({ ai: z.record(z.string(), z.unknown()) }) } },
-      async (req) => testAiConnection(ctx, req.body.ai as DeepPartial<AppConfig['ai']>, { trusted: isUser(req) }),
+      async () => testAiConnection(ctx),
     );
 
     app.post(
       '/api/setup/models',
       { config: { auth: 'setup' }, schema: { body: z.object({ ai: z.record(z.string(), z.unknown()) }) } },
-      async (req) => {
-        const res = await testAiConnection(ctx, req.body.ai as DeepPartial<AppConfig['ai']>, {
-          modelsOnly: true,
-          trusted: isUser(req),
-        });
+      async () => {
+        const res = await testAiConnection(ctx, true);
         return { models: (res.details?.models as string[] | undefined) ?? [], error: res.ok ? undefined : res.message };
       },
     );
@@ -201,7 +198,7 @@ export const systemRoutes =
         if (!pl.ok) return reply.code(400).send({ error: pl.message, step: 'paperless' });
       }
       if (!req.body.force) {
-        const ai = await testAiConnection(ctx, patch.ai ?? {}, { trusted: isUser(req) });
+        const ai = await testAiConnection(ctx);
         if (!ai.ok) return reply.code(400).send({ error: ai.message, step: 'ai', canForce: true });
       }
 

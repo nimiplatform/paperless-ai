@@ -226,7 +226,6 @@ const de: Record<string, string> = {
   'only existing {list}': 'nur vorhandene {list}',
   'tags from a list ({n})': 'Tags aus einer Liste ({n})',
   'types from a list ({n})': 'Typen aus einer Liste ({n})',
-  'model {model}': 'Modell {model}',
   'Documents it applied to are analysed with the next matching rule or the system prompt.':
     'Dokumente, für die sie galt, werden mit der nächsten passenden Regel oder dem System-Prompt analysiert.',
   'Rule deleted': 'Regel gelöscht',
@@ -234,6 +233,8 @@ const de: Record<string, string> = {
   'Analyse documents with different prompts and settings – e.g. by a tag set by a Paperless workflow. The first matching rule wins; other documents get the system prompt.':
     'Analysiere Dokumente mit unterschiedlichen Prompts und Einstellungen – z. B. anhand eines Tags, das ein Paperless-Workflow setzt. Die erste passende Regel gewinnt; alle anderen Dokumente bekommen den System-Prompt.',
   'Add rule': 'Regel hinzufügen',
+  'Review and save each suspended rule in Workflows before editing this list.':
+    'Prüfe und speichere jede pausierte Regel unter Workflows, bevor du diese Liste bearbeitest.',
   'The rules are set by the environment variable {name} and cannot be changed here.':
     'Die Regeln werden über die Umgebungsvariable {name} festgelegt und können hier nicht geändert werden.',
   'Rules are workflows that run before the analysis – the {link} page shows them with their runs and can do more (AI questions, other triggers, actions).':
@@ -259,8 +260,6 @@ const de: Record<string, string> = {
   'Of the custom fields in the settings. Empty: all of them.':
     'Aus den benutzerdefinierten Feldern der Einstellungen. Leer: alle.',
   Model: 'Modell',
-  'Of the configured AI provider. Empty: {model}.': 'Des eingerichteten KI-Anbieters. Leer: {model}.',
-  'the model of the AI settings': 'das Modell aus den KI-Einstellungen',
   'Allowed tags': 'Erlaubte Tags',
   'The AI may only use these tags (created when missing). Empty: no list.':
     'Die KI darf nur diese Tags verwenden (fehlende werden angelegt). Leer: keine Liste.',
@@ -297,7 +296,6 @@ const de: Record<string, string> = {
   'No prompt rule applies to this document': 'Für dieses Dokument gilt keine Prompt-Regel',
   'System prompt': 'System-Prompt',
   'Prompt rule “{name}”': 'Prompt-Regel „{name}“',
-  'Prompt rule “{name}” · model {model}': 'Prompt-Regel „{name}“ · Modell {model}',
 
   // components/promptLibrary.tsx
   'Not rated': 'Nicht bewertet',

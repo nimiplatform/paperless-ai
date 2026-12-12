@@ -48,6 +48,18 @@ function deletePath(obj: unknown, p: (string | number | symbol)[]): void {
  */
 export function lenientParse(raw: unknown): { config: AppConfig; dropped: string[] } {
   const data = structuredClone(isPlainObject(raw) ? raw : {});
+  const rules = getPath(data, 'processing.promptRules');
+  if (Array.isArray(rules)) {
+    for (const rule of rules) {
+      if (!isPlainObject(rule) || !isPlainObject(rule.overrides) || !('model' in rule.overrides)) continue;
+      const previous = rule.overrides.model;
+      delete rule.overrides.model;
+      if (previous && previous !== 'main') {
+        rule.reviewRequired = true;
+        log.warn('A prompt rule with a separate model is paused for review.');
+      }
+    }
+  }
   const dropped: string[] = [];
   for (let i = 0; i < 20; i++) {
     const res = configSchema.safeParse(data);

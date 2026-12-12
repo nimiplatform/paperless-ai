@@ -25,8 +25,6 @@ export interface AppliedPromptRule {
   prompt: PromptRow;
   /** The processing settings for this document. */
   processing: Processing;
-  /** Own model of the rule, null = the one of the AI settings. */
-  model: string | null;
 }
 
 /** What is known about a document for the conditions (names normalised). */
@@ -130,11 +128,11 @@ export async function matchPromptRule(ctx: AppContext, doc: ArchiveDocument): Pr
       log.warn(`Prompt rule "${ruleLabel(rule, index)}" refers to a prompt that is not in the prompt library (${rule.prompt}) – skipped`);
       continue;
     }
-    return { index, rule, prompt, processing: ruleProcessing(ctx.cfg.processing, rule, prompt.prompt), model: rule.overrides.model || null };
+    return { index, rule, prompt, processing: ruleProcessing(ctx.cfg.processing, rule, prompt.prompt) };
   }
   return null;
 }
 
 export function describeMatch(m: AppliedPromptRule): MatchedPromptRule {
-  return { index: m.index, name: ruleLabel(m.rule, m.index), promptId: m.prompt.id, promptName: m.prompt.name, model: m.model };
+  return { index: m.index, name: ruleLabel(m.rule, m.index), promptId: m.prompt.id, promptName: m.prompt.name };
 }

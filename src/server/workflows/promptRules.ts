@@ -6,7 +6,8 @@
  * workflows. The prompt rules page is a simplified view on the workflows that fit this shape.
  */
 import type { AppContext } from '../context.js';
-import type { PromptRule } from '../config/schema.js';
+import type { AppConfig, PromptRule } from '../config/schema.js';
+import { MODEL_REVIEW_REQUIRED } from './storage.js';
 import { promptRuleSchema } from '../config/schema.js';
 import { ruleLabel, type PromptRuleConfig } from '../../shared/promptRules.js';
 import { isGroup, type Condition, type Workflow, type WorkflowDefinition } from '../../shared/workflows.js';
@@ -76,7 +77,7 @@ export function lockedRuleWorkflows(ctx: AppContext): Workflow[] {
     id: -(i + 1),
     position: i - 10_000,
     revision: 1,
-    suspendedReason: null,
+    suspendedReason: rule.reviewRequired ? MODEL_REVIEW_REQUIRED : null,
     createdBy: null,
     createdAt: now,
     updatedAt: now,
@@ -85,11 +86,20 @@ export function lockedRuleWorkflows(ctx: AppContext): Workflow[] {
 }
 
 /** Replace the workflows of the prompt rules view by these rules (in this order, before the other workflows). */
-export function replaceRuleWorkflows(ctx: AppContext, rules: PromptRule[], userId: number | null): void {
+export function replaceRuleWorkflows(ctx: AppContext, rules: AppConfig['processing']['promptRules'], userId: number | null): void {
   const repo = ctx.repos.workflows;
   ctx.db.transaction(() => {
-    for (const { workflow } of ruleWorkflows(ctx)) repo.delete(workflow.id);
-    const ids = rules.map((rule, i) => repo.create(ruleToDefinition(rule, i), userId));
+    const stored = ruleWorkflows(ctx);
+    // Import old configuration alongside existing workflows without destroying revisions.
+    const preserve = rules.some((rule) => rule.reviewRequired) || stored.some(({ workflow }) => workflow.suspendedReason);
+    if (!preserve) {
+      for (const { workflow } of stored) repo.delete(workflow.id);
+    }
+    const ids = rules.map((rule, i) => {
+      const id = repo.create(ruleToDefinition(rule, i), userId);
+      if (rule.reviewRequired) repo.suspend(id, MODEL_REVIEW_REQUIRED);
+      return id;
+    });
     const others = repo.list().map((w) => w.id).filter((id) => !ids.includes(id));
     repo.reorder([...ids, ...others]);
   })();

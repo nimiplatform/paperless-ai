@@ -2,9 +2,27 @@ import { useEffect, useId, useState } from 'react';
 import { Star } from 'lucide-react';
 import type { LibraryPrompt, PromptLibrary } from '@shared/api';
 import { Badge, Button, Field, Input, Modal, Textarea, useToast } from './ui';
-import { errorMessage, post } from '../lib/api';
+import { errorMessage, get, post } from '../lib/api';
+import { useAsync } from '../lib/hooks';
 import { cn } from '../lib/format';
 import { t } from '../lib/i18n';
+
+export function usePromptLibrary() {
+  const library = useAsync((signal) => get<PromptLibrary>('/api/prompts', signal), []);
+  const { reload } = library;
+  useEffect(() => {
+    const origin = window.location.ancestorOrigins?.[0];
+    if (!origin) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.source === window.parent && event.origin === origin && event.data?.type === 'paperless.text-model-changed') {
+        void reload();
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [reload]);
+  return library;
+}
 
 /** Where earlier versions of the prompt playground kept rated prompts (browser only). */
 const LEGACY_KEY = 'pai-saved-prompts';

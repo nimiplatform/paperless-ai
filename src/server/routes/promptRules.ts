@@ -9,6 +9,7 @@ import { promptRuleSchema } from '../config/schema.js';
 import { rulePrompt } from '../processing/promptRules.js';
 import { describePlan, planAnalysis } from '../workflows/analysis.js';
 import { replaceRuleWorkflows, ruleWorkflows } from '../workflows/promptRules.js';
+import { MODEL_REVIEW_REQUIRED } from '../workflows/storage.js';
 import { userIdOf } from '../access/scope.js';
 import { logger } from '../logger.js';
 
@@ -26,24 +27,27 @@ export const promptRuleRoutes =
       const extras = ctx.isConfigured() ? await ctx.metadata().extras().catch(() => null) : null;
       // Rules from the environment, or the workflows that have the shape of a prompt rule.
       const env = locked();
-      const rules: PromptRuleConfig[] = env ? ctx.cfg.processing.promptRules : ruleWorkflows(ctx).map((r) => r.rule);
+      const stored = env ? [] : ruleWorkflows(ctx);
+      const rules: PromptRuleConfig[] = env ? ctx.cfg.processing.promptRules : stored.map((r) => r.rule);
       const before = ctx.repos.workflows.list({ trigger: 'analysis.before' }).length;
       return {
+        reviewRequired: stored.some(({ workflow }) => Boolean(workflow.suspendedReason)),
         otherWorkflows: env ? before : before - rules.length,
-        rules: rules.map((rule) => {
+        rules: rules.map((rule, index) => {
           const prompt = rulePrompt(ctx, rule);
           return {
             ...rule,
             promptId: prompt?.id ?? null,
             promptName: prompt?.name ?? null,
-            problem: prompt ? null : `The prompt ${typeof rule.prompt === 'number' ? `#${rule.prompt}` : `"${rule.prompt}"`} is not in the prompt library – the rule is skipped`,
+            problem: env && ctx.cfg.processing.promptRules[index]?.reviewRequired
+              ? 'Update the configured prompt rule to remove its separate model before using it.'
+              : stored[index]?.workflow.suspendedReason ?? (prompt ? null : `The prompt ${typeof rule.prompt === 'number' ? `#${rule.prompt}` : `"${rule.prompt}"`} is not in the prompt library – the rule is skipped`),
           };
         }),
         locked: locked(),
         storagePaths: extras?.storagePaths.map((s) => s.name) ?? [],
         owners: extras?.users.map((u) => u.username) ?? [],
         customFields: ctx.cfg.processing.customFields.map((c) => c.name),
-        model: (await ctx.aiInfo()).model,
       };
     };
 
@@ -61,6 +65,7 @@ export const promptRuleRoutes =
       async (req) => {
         const env = locked();
         if (env) throw new HttpProblem(409, `The prompt rules are set by the environment variable ${env}`);
+        if (ruleWorkflows(ctx).some(({ workflow }) => workflow.suspendedReason)) throw new HttpProblem(409, MODEL_REVIEW_REQUIRED);
         req.body.rules.forEach((rule, index) => {
           if (!rulePrompt(ctx, rule)) throw new HttpProblem(400, `${ruleLabel(rule, index)}: the prompt is not in the prompt library`);
         });

@@ -182,19 +182,17 @@ export class AppContext {
     return this.paperlessClientCache.client;
   }
 
-  /** The AI client – with another model of the configured provider, if given (prompt rules). */
   get nimi(): ArchiveSession {
     if (!this.options.nimi) throw new NotConfiguredError('Open this archive from Nimi Home to use AI');
     this.options.nimi.signal.throwIfAborted();
     return this.options.nimi;
   }
 
-  async llm(model?: string | null): Promise<LlmClient> {
+  async llm(): Promise<LlmClient> {
     const session = this.nimi;
-    const slotId = model || 'main';
-    const snapshot = await session.services.aiConfig.get({ slotId });
+    const snapshot = await session.services.aiConfig.get({ slotId: 'main' });
     session.signal.throwIfAborted();
-    return new NimiLlmClient(session, this.cfg.ai.tokenLimit, this.cfg.ai.timeoutSeconds * 1000, snapshot, slotId);
+    return new NimiLlmClient(session, this.cfg.ai.tokenLimit, this.cfg.ai.timeoutSeconds * 1000, snapshot);
   }
 
   async aiInfo() { const {provider,model}=await this.llm();return {provider,model}; }
