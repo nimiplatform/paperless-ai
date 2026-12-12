@@ -7,7 +7,7 @@
 
 **Paperless-AI** analyzes your documents and fills in title, tags, correspondent, document type, date and custom fields – and lets you **ask questions about your whole archive** in natural language, with answers that cite their sources. It works as an extension of [Paperless-ngx](https://github.com/paperless-ngx/paperless-ngx) (2.x and 3.x) or **on its own** with the built-in archive.
 
-In the Nimi edition, select text, embedding and OCR routes in **Model settings**. The archive retains its own accounts and library permissions.
+Use the Nimi button at the edge of the window to choose models for document analysis, semantic search and OCR. The archive retains its own accounts and library permissions.
 
 > 💡 “When did I sign my rental agreement?” · “What was the amount of the last electricity bill?” · “Which documents mention my health insurance?”
 
@@ -17,25 +17,13 @@ In the Nimi edition, select text, embedding and OCR routes in **Model settings**
 
 This fork starts from [Clusterzx's Paperless-AI 4.8.2](https://github.com/clusterzx/paperless-ai/commit/71256cb1e19151b34855c8f8db896ee802714c39). Use `pnpm dev` with a signed-in Nimi Home in developer mode. If a development registration already owns your archive, list the current selectors with `pnpm dev -- --list-registrations` and reopen it with `pnpm dev -- --resume <selector>`. The built-in archive and an external Paperless-ngx instance can be tested in separate registrations. Each registration reuses its own SQLite databases, original documents, archive account and loopback browser origin. The Paperless-ngx token is stored in the local archive configuration.
 
-### Desktop development baseline
+### Check the desktop archive and Web reader
 
-Clusterzx v4.8.4 (`7442c9184b`) is merged into the Nimi branch. The current workspace lock selects App Tools 0.16.0-rc.36, SDK 0.24.0-rc.19, Kit and its Windows native package 0.24.0-rc.31, and Nimi Coding 0.7.1. Install from the frozen lock for desktop development.
+Install the public dependencies with `pnpm install --frozen-lockfile`. Run `pnpm run check` for the server, renderer and Electron checks. Optional document conversion tests use Poppler, the Document Intelligence test client or the pinned LibreOffice WASM package.
 
-The current Windows Electron run used the existing archive registration. RTP-4 answered an invoice question with its source citation, and reopening the same registration restored the conversation. Nimi document OCR reread a scanned invoice and preserved its equally scored text. Vision OCR read the amount and date on the printed A4 sample with Gemini 3.1 Flash Lite. The original RTP-4 selection was restored. The external Paperless-ngx service was offline during this run.
+Use a sample document to check metadata suggestions, undo and searchable PDF export. For Paperless-ngx, confirm that the selected instance receives only the edits you approved.
 
-### Same-machine Web development
-
-From this checkout, use the default Web entry with the source Home already running. Keep the desktop archive open and grant only Search documents, Read a document and Ask the archive to the Web development registration. The Web connection control handles retries and sign-out, and the Model settings panel uses the shared Nimi model configuration.
-
-This Windows run confirmed cancel and sign-in, primary-PC WebRTC, a cited answer from the built-in sample archive, opening its source text, refresh, retained drafts during browser page suspension, sign-out and sign-in without restarting the CLI, and a Home Stop followed by a restart at the same origin. Home Stop ended the Web session and a new sign-in restored the explicitly retained answer. The original sample archive and its account remain on the primary PC. This run did not exercise a live Paperless-ngx server or hosted deployment.
-
-### Prior desktop acceptance with the Paperless-specific package build
-
-On Windows x64, `4.8.3-nimi.1` was tested with Node 24.22.3, pnpm 10.34.7, Vite 8.3.8, Electron 45.4.1, App Tools 0.16.0-rc.36 and Nimi Coding 0.7.1. The frozen development lock uses complete package archives in `.nimi/local/packages`. The SDK is 0.24.0-rc.18.paperless.b2fe93573. Kit and its Windows native package are 0.24.0-rc.31.paperless.b2fe93573. The source Home supplies its matching supervised development carrier. The Runtime includes the directed OCR result, CPU profile verification and protected document Job projection from Nimi commits `b2fe93573`, `066cb208e` and `d6a7301c7`.
-
-The real desktop journeys covered importing text and a tilted scan, reviewing classification, asking about one document, hybrid search with citations, opening a saved conversation after restarting the same registration and downloading a searchable PDF. A disposable Paperless-ngx 3.5.1 instance also exercised upload, preview before save, metadata writeback, history undo and a manual tagging workflow. Its parser retained the invoice amount and payment date from the exported OCR layer.
-
-`pnpm run check` runs the server, renderer and Electron type checks, lint and the App Tools test entry. The optional integration tests used Poppler's `pdftotext`, `PAI_AZURE_SDK_PYTHON` pointing to Python with the Document Intelligence client installed, and `PAI_OFFICE_TEST=1` with `PAI_OFFICE_TARBALL` pointing to the pinned LibreOffice WASM package. Real model results above were observed in the supervised App. Installation and Hosted Web acceptance are a separate stage.
+Keep the desktop archive open. In **Web access**, choose a personal archive key with MCP and the operations you want to share. Authorize the Web reader in Home. Search for a document, open a result and follow a citation. Test **More results** with over 20 matches and **Read more** with a document longer than 20,000 characters. Reconnect to the same registration to check draft recovery.
 
 The upstream project's features are described below.
 
