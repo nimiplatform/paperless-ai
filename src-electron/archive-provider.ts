@@ -26,9 +26,12 @@ export class ArchiveSharing {
       signal.throwIfAborted();
       return offerArchive(client, url, key, signal);
     });
-    this.ended = started.then((provider) => provider.ended).catch(() => undefined).finally(() => {
-      this.controller = undefined;
-    });
+    this.ended = started
+      .then((provider) => provider.ended)
+      .catch(() => undefined)
+      .finally(() => {
+        this.controller = undefined;
+      });
     await started;
     signal.throwIfAborted();
   }
@@ -39,12 +42,7 @@ export class ArchiveSharing {
   }
 }
 
-async function offerArchive(
-  client: NimiLocalAppIntegrationClient,
-  url: string,
-  archiveToken: string,
-  lifetime: AbortSignal,
-) {
+async function offerArchive(client: NimiLocalAppIntegrationClient, url: string, archiveToken: string, lifetime: AbortSignal) {
   const controller = new AbortController();
   const signal = AbortSignal.any([controller.signal, lifetime]);
   async function request(method: string, params: object) {
@@ -114,12 +112,18 @@ async function offerArchive(
         const batch = await client.pollProvider({ waitMs: 25000 });
         for (const call of batch.calls) {
           signal.throwIfAborted();
-          const name = call.operation.slice('archive.'.length);
           const work = (async () => {
             let resultJson = '',
               errorCode = '';
             try {
-              if (!call.operation.startsWith('archive.') || !allowed.has(name)) throw new Error('Unrecognized archive operation');
+              if (
+                call.targetRef !== target.targetRef ||
+                !call.consumerRef ||
+                !operations.some((op) => op.name === call.operation)
+              ) {
+                throw new Error('Archive operation unavailable');
+              }
+              const name = call.operation.slice('archive.'.length);
               const result = await request('tools/call', { name, arguments: JSON.parse(call.inputJson) });
               if (!result.structuredContent) throw new Error('Archive result missing');
               resultJson = JSON.stringify(result.structuredContent);
