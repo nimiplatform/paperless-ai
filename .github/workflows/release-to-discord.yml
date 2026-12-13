@@ -6,6 +6,7 @@ on:
 
 jobs:
   discord_notification:
+    if: github.repository != 'nimiplatform/paperless-ai'
     runs-on: ubuntu-latest
     steps:
       - name: Send Discord Notification

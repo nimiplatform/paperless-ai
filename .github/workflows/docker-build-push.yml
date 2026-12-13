@@ -5,6 +5,7 @@ on:
     - cron: "0 0 * * *" # Nightly build
 jobs:
   docker:
+    if: github.repository != 'nimiplatform/paperless-ai'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
