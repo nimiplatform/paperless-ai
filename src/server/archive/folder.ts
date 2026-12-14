@@ -49,12 +49,15 @@ export function watchFolderProblem(dir: string, protectedDirs: string[], program
     const relative = path.relative(sys,target);
     if (!relative || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative))) return `${sys} is a system directory – use a folder of its own, e.g. /consume`;
   }
-  for (const p of [...new Set(protectedDirs.filter(Boolean).map(realPath))]) {
+  // A path like /var/... on macOS can have a different spelling after realpath.
+  // Keep both the entered path and the resolved one for protected locations.
+  const protectedPaths = (dirs: string[]) => new Set(dirs.filter(Boolean).flatMap(p => [path.resolve(p), realPath(p)]));
+  for (const p of protectedPaths(protectedDirs)) {
     if (target === p || target.startsWith(p + path.sep)) return `The folder is inside ${p}, which Paperless-AI uses itself – use a folder of its own, e.g. /consume`;
     if (p.startsWith(target + path.sep)) return `The folder contains ${p}, which Paperless-AI uses itself – its files would be imported and removed`;
   }
   // The program directory: a folder of its own below it is fine (./consume), the directory itself or above is not.
-  for (const p of programDirs.filter(Boolean).map(realPath)) {
+  for (const p of protectedPaths(programDirs)) {
     if (target === p || p.startsWith(target + path.sep)) return `The folder contains the program (${p}) – use a folder of its own, e.g. /consume`;
   }
   return null;

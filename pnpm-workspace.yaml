@@ -1,8 +1,10 @@
 useNodeVersion: 24.24.0
 packages:
   - '.'
-onlyBuiltDependencies:
+ignoredBuiltDependencies:
+  # v13 ships Node-API prebuilds for both desktop targets.
   - better-sqlite3
+onlyBuiltDependencies:
   - esbuild
   - protobufjs
   - sharp

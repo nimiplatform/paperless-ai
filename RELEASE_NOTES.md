@@ -1,5 +1,6 @@
-# Paperless-AI 4.8.4 for Nimi
+# Paperless-AI 4.8.5 for Nimi
 
+- Prevent a library storage directory from being selected as an import folder when its path uses a linked parent directory.
 - Use Nimi Center to select models for document classification and chat, archive embeddings and local OCR.
 - Filter documents by custom fields. Review the proposed title, tags and dates before applying changes.
 - Prepare OCR in Nimi Home, then select the recognition languages available on your PC. Vision transcription also offers page size and temperature controls.

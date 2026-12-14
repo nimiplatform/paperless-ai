@@ -77,6 +77,18 @@ describe('watch folder guards', () => {
     expect(watchFolderProblem(makeTempDir('pai-consume-'), list)).toBeNull();
   });
 
+  it('protects both spellings of an archive under a linked parent before the next poll', () => {
+    const root = makeTempDir('pai-alias-');
+    const storage = path.join(root, 'archive');
+    const alias = path.join(root, 'linked');
+    fs.mkdirSync(storage);
+    fs.symlinkSync(storage, alias, process.platform === 'win32' ? 'junction' : 'dir');
+    expect(watchFolderProblem(path.join(alias, 'inbox'), [alias], [], false)).toMatch(/inside/);
+    expect(watchFolderProblem(fs.realpathSync(storage), [alias], [], false)).toMatch(/inside/);
+    expect(watchFolderProblem(alias, [storage])).toMatch(/inside/);
+    expect(watchFolderProblem(path.join(root, 'inbox'), [alias], [], false)).toBeNull();
+  });
+
   it('is checked in the settings, for library folders and before every poll', async () => {
     const bad = await h.inject({ method: 'PUT', url: '/api/settings', headers: { cookie }, payload: { config: { archive: { builtin: { consumeDir: h.dataDir } } } } });
     expect(bad.statusCode).toBe(400);
