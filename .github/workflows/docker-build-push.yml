@@ -1,8 +1,6 @@
 on:
   release:
     types: [published]  # Only triggers when a release is published
-  schedule:
-    - cron: "0 0 * * *" # Nightly build
 jobs:
   docker:
     if: github.repository != 'nimiplatform/paperless-ai'
@@ -11,10 +9,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Default image (latest, 4.1.0, nightly) – runs everywhere, OCR on the CPU.
+          # Default image (latest, 4.1.0) – runs everywhere, OCR on the CPU.
           - variant: cpu
             platforms: linux/amd64,linux/arm64
-          # NVIDIA GPU image (latest-cuda, 4.1.0-cuda, nightly-cuda) – CUDA 13, amd64 only.
+          # NVIDIA GPU image (latest-cuda, 4.1.0-cuda) – CUDA 13, amd64 only.
           - variant: cuda
             platforms: linux/amd64
     steps:
@@ -56,8 +54,6 @@ jobs:
           flavor: |
             latest=false
           tags: |
-            type=schedule,pattern=nightly,enable=${{ matrix.variant == 'cpu' }}
-            type=schedule,pattern=nightly,suffix=-${{ matrix.variant }}
             type=semver,pattern={{version}},enable=${{ github.event_name == 'release' && matrix.variant == 'cpu' }}
             type=semver,pattern={{version}},suffix=-${{ matrix.variant }},enable=${{ github.event_name == 'release' }}
             type=raw,value=latest,enable=${{ github.event_name == 'release' && matrix.variant == 'cpu' }}

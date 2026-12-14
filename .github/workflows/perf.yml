@@ -3,8 +3,6 @@ name: Performance
 # The built-in archive with 200,000 generated documents against the targets of
 # docs/standalone/search-and-scale.md §6 (lists, full text, facets, vector search, event loop).
 on:
-  schedule:
-    - cron: '17 3 * * *'
   workflow_dispatch:
 
 permissions:

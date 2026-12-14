@@ -1,10 +1,8 @@
 name: Round trip to Paperless-ngx
 
 # Built-in archive → export in the format of document_exporter → document_importer of the official
-# Paperless-ngx image (docs/standalone/migration.md §5). Runs nightly and on demand.
+# Paperless-ngx image (docs/standalone/migration.md §5). Runs on demand.
 on:
-  schedule:
-    - cron: '41 2 * * *'
   workflow_dispatch:
 
 permissions:
