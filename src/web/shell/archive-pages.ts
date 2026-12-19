@@ -30,3 +30,35 @@ export function readDocumentText(id: number, payload: unknown, previous?: Docume
   if (page.id !== id || (previous && previous.id !== id)) throw new Error('The archive returned a different document.');
   return { ...page, text: (previous?.text ?? '') + page.text };
 }
+
+export interface ArchiveTargetPermissions {
+  readonly targetRef: string;
+  readonly permittedOperations: readonly string[];
+}
+
+export interface ArchiveReadingState<TReply = unknown> {
+  readonly selected: string;
+  readonly hits: SearchResults | null;
+  readonly reply: TReply | null;
+  readonly document: DocumentText | null;
+}
+
+export function reconcileArchiveReadingState<TReply>(
+  current: ArchiveReadingState<TReply>,
+  rows: readonly ArchiveTargetPermissions[],
+): ArchiveReadingState<TReply> {
+  const sameTarget = current.selected
+    ? rows.find(row => row.targetRef === current.selected)
+    : undefined;
+  if (!sameTarget) {
+    const nextSelected = rows.length === 1 ? rows[0].targetRef : '';
+    return { selected: nextSelected, hits: null, reply: null, document: null };
+  }
+  const ops = sameTarget.permittedOperations;
+  return {
+    selected: sameTarget.targetRef,
+    hits: ops.includes('archive.search_documents') ? current.hits : null,
+    reply: ops.includes('archive.ask_documents') ? current.reply : null,
+    document: ops.includes('archive.get_document') ? current.document : null,
+  };
+}
