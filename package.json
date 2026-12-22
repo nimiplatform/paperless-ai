@@ -1,6 +1,6 @@
 {
   "name": "paperless-ai",
-  "version": "4.8.5",
+  "version": "4.8.6",
   "description": "AI-powered document classification, tagging and RAG chat for Paperless-ngx",
   "type": "module",
   "bin": {
@@ -81,8 +81,8 @@
     "zod": "^4.6.7",
     "zxing-wasm": "^3.1.8",
     "i18next": "^26.7.2",
-    "@nimiplatform/sdk": "^0.27.0",
-    "@nimiplatform/app-shell": "^0.27.0",
+    "@nimiplatform/sdk": "^0.27.1",
+    "@nimiplatform/app-shell": "^0.28.0",
     "@nimiplatform/kit": "^0.27.0"
   },
   "optionalDependencies": {
@@ -126,7 +126,7 @@
     "esbuild": "0.28.2",
     "pngjs": "^7.0.0",
     "yaml": "^2.9.1",
-    "@nimiplatform/app-tools": "^0.18.0",
+    "@nimiplatform/app-tools": "^0.18.1",
     "@nimiplatform/nimi-coding": "^0.7.1",
     "@huggingface/transformers": "^4.3.0"
   },

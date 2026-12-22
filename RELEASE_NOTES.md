@@ -1,3 +1,8 @@
+# Paperless-AI 4.8.6 for Nimi
+
+- Keep your current document and unfinished question open during a brief Web disconnection.
+- Close the archive when you sign out, lose access or switch accounts. Opening it again requires a live connection.
+
 # Paperless-AI 4.8.5 for Nimi
 
 - Prevent a library storage directory from being selected as an import folder when its path uses a linked parent directory.

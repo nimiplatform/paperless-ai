@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import {
   getNimiShell,
   waitForNimiShell,
-  type NimiAppWebView,
+  type NimiAppView,
   type NimiShellElement,
   type NimiShellEvents,
 } from '@nimiplatform/app-shell';
@@ -17,12 +17,12 @@ import {
 import './styles.css';
 
 export const language = navigator.language.startsWith('zh') ? 'zh' : 'en';
-type ArchiveRender = (view: NimiAppWebView) => ReactNode;
+type ArchiveRender = (view: NimiAppView) => ReactNode;
 
 function useNimiShellView(desktop: boolean) {
   const [state, setState] = useState<ShellViewState>(() => {
     const shell = getNimiShell();
-    return initialShellViewState(shell?.snapshot ?? null, shell?.scope ?? null, desktop);
+    return initialShellViewState(shell?.snapshot ?? null, desktop);
   });
 
   useEffect(() => {
@@ -38,15 +38,14 @@ function useNimiShellView(desktop: boolean) {
     };
     const onStateChange = (event: NimiShellEvents['nimi:state-change']) => {
       if (!attached) return;
-      const scope = attached.scope;
-      setState((prev) => reduceStateChange(prev, event.detail.snapshot, scope, desktop));
+      setState((prev) => reduceStateChange(prev, event.detail.snapshot, desktop));
     };
 
     void waitForNimiShell({ signal: controller.signal, timeoutMs: 0 })
       .then((shell) => {
         if (controller.signal.aborted) return;
         attached = shell;
-        setState((prev) => reduceStateChange(prev, shell.snapshot, shell.scope, desktop));
+        setState((prev) => reduceStateChange(prev, shell.snapshot, desktop));
         shell.addEventListener('nimi:scope-change', onScopeChange);
         shell.addEventListener('nimi:revoked', onRevoked);
         shell.addEventListener('nimi:state-change', onStateChange);
