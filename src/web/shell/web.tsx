@@ -136,7 +136,10 @@ function WebArchive({ view }: { view: NimiAppWebView }) {
       setReply(reconciled.reply);
       setDocument(reconciled.document);
     }).catch(() => {
-      if (active && !scope.signal.aborted) setError(copy.error);
+      if (active && !scope.signal.aborted) {
+        setTargets([]);
+        setError(copy.error);
+      }
     }).finally(() => {
       if (active && !scope.signal.aborted) setLoading(false);
     });

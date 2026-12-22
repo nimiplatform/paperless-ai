@@ -145,11 +145,12 @@ try {
     appVersion: RESOURCE_VERSION,
     buildVersion: RESOURCE_VERSION,
     electronVersion: electronPackage.version,
+    download: { checksums: requireFromApp('electron/checksums.json') },
     out: outputRoot,
     tmpdir: packagerTempRoot,
     overwrite: false,
     // Native add-ons and their shared libraries must remain accessible to the OS loader.
-    asar: { unpack: '**/*.{node,dylib,dll}', unpackDir: 'node_modules/@nimiplatform/kit-protected-local-win32-x64' },
+    asar: { unpack: '*.{node,dylib,dll}' },
     extraResource: [archive, ...(MACOS_BUILD ? [path.join(stagingRoot, 'nimi-native')] : [])],
     prune: false,
     quiet: true,

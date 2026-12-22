@@ -94,8 +94,8 @@ async function offerArchive(client: NimiLocalAppIntegrationClient, url: string, 
       inputSchemaJson: JSON.stringify(tool.inputSchema),
       outputSchemaJson: '{"type":"object"}',
       effect: allowed.get(tool.name)!,
-      supportsCancel: false,
-      retryPolicy: 'none',
+      supportsCancel: false as const,
+      retryPolicy: 'none' as const,
     }));
   if (!operations.length) throw new Error('This personal Paperless key has no archive operations');
   signal.throwIfAborted();

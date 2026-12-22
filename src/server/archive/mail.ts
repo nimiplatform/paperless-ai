@@ -148,6 +148,7 @@ export interface MailCheckResult {
 
 export class MailWatcher {
   private timer: NodeJS.Timeout | null = null;
+  private startupTimer: NodeJS.Timeout | null = null;
   private running: Promise<unknown> | null = null;
   private lastRunAt = 0;
   /** Replaced by tests. */
@@ -169,7 +170,11 @@ export class MailWatcher {
       if (this.due()) void this.checkAll();
     }, 60_000);
     this.timer.unref();
-    setTimeout(() => void this.checkAll(), 15_000).unref();
+    this.startupTimer = setTimeout(() => {
+      this.startupTimer = null;
+      void this.checkAll();
+    }, 15_000);
+    this.startupTimer.unref();
   }
 
   /** Whether the next automatic check is due (a few seconds early, so timer drift skips no tick). */
@@ -179,7 +184,9 @@ export class MailWatcher {
 
   stop(): void {
     if (this.timer) clearInterval(this.timer);
+    if (this.startupTimer) clearTimeout(this.startupTimer);
     this.timer = null;
+    this.startupTimer = null;
   }
 
   password(row: Pick<MailAccountRow, 'password_enc'>): string {

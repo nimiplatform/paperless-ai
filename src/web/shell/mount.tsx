@@ -3,78 +3,74 @@ import { createRoot } from 'react-dom/client';
 import {
   getNimiShell,
   waitForNimiShell,
-  type NimiAppSessionSnapshot,
   type NimiAppWebView,
   type NimiShellElement,
+  type NimiShellEvents,
 } from '@nimiplatform/app-shell';
+import {
+  initialShellViewState,
+  reduceRevoked,
+  reduceScopeChange,
+  reduceStateChange,
+  type ShellViewState,
+} from './shell-view';
 import './styles.css';
 
 export const language = navigator.language.startsWith('zh') ? 'zh' : 'en';
 type ArchiveRender = (view: NimiAppWebView) => ReactNode;
 
-function useNimiShellState() {
-  const [state, setState] = useState<{
-    snapshot: NimiAppSessionSnapshot | null;
-    scope: NimiShellElement['scope'];
-  }>(() => {
+function useNimiShellView(desktop: boolean) {
+  const [state, setState] = useState<ShellViewState>(() => {
     const shell = getNimiShell();
-    return {
-      snapshot: shell?.snapshot ?? null,
-      scope: shell?.scope ?? null,
-    };
+    return initialShellViewState(shell?.snapshot ?? null, shell?.scope ?? null, desktop);
   });
 
   useEffect(() => {
     const controller = new AbortController();
     let attached: NimiShellElement | null = null;
-    const sync = (shell: NimiShellElement) => {
-      setState({ snapshot: shell.snapshot, scope: shell.scope });
+    const onScopeChange = (event: NimiShellEvents['nimi:scope-change']) => {
+      if (!attached) return;
+      const snapshot = attached.snapshot;
+      setState((prev) => reduceScopeChange(prev, event.detail, snapshot, desktop));
     };
-    const onUpdate = () => {
-      if (attached) sync(attached);
+    const onRevoked = () => {
+      setState((prev) => reduceRevoked(prev));
+    };
+    const onStateChange = (event: NimiShellEvents['nimi:state-change']) => {
+      if (!attached) return;
+      const scope = attached.scope;
+      setState((prev) => reduceStateChange(prev, event.detail.snapshot, scope, desktop));
     };
 
     void waitForNimiShell({ signal: controller.signal, timeoutMs: 0 })
       .then((shell) => {
         if (controller.signal.aborted) return;
         attached = shell;
-        sync(shell);
-        shell.addEventListener('nimi:state-change', onUpdate);
-        shell.addEventListener('nimi:scope-change', onUpdate);
+        setState((prev) => reduceStateChange(prev, shell.snapshot, shell.scope, desktop));
+        shell.addEventListener('nimi:scope-change', onScopeChange);
+        shell.addEventListener('nimi:revoked', onRevoked);
+        shell.addEventListener('nimi:state-change', onStateChange);
       })
       .catch(() => undefined);
 
     return () => {
       controller.abort();
       if (attached) {
-        attached.removeEventListener('nimi:state-change', onUpdate);
-        attached.removeEventListener('nimi:scope-change', onUpdate);
+        attached.removeEventListener('nimi:scope-change', onScopeChange);
+        attached.removeEventListener('nimi:revoked', onRevoked);
+        attached.removeEventListener('nimi:state-change', onStateChange);
       }
     };
-  }, []);
+  }, [desktop]);
 
   return state;
 }
 
 function Frame({ desktop, render }: { desktop: boolean; render: ArchiveRender }) {
-  const { snapshot, scope } = useNimiShellState();
-  let view: NimiAppWebView | null = null;
-  if (snapshot?.pendingRevocation) return null;
-  if (desktop) {
-    if (scope) {
-      view = { scope, viewKey: scope.viewKey };
-    }
-  } else if (snapshot?.identity.status === 'signed-in') {
-    const viewKey =
-      snapshot.webView?.viewKey ??
-      (snapshot.runtime.status === 'connected' ? snapshot.runtime.scope.viewKey : null);
-    if (viewKey) {
-      view = { scope: snapshot.webView?.scope ?? scope, viewKey };
-    }
-  }
+  const { view } = useNimiShellView(desktop);
 
   return (
-    <main className="paperless-main" key={view?.viewKey}>
+    <main className="paperless-main" key={view?.viewKey ?? 'empty'}>
       {view ? render(view) : desktop && (
         <p className="paperless-waiting" role="status">
           {language === 'zh' ? '正在连接档案库…' : 'Connecting to your archive…'}
