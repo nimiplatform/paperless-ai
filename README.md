@@ -1,3 +1,9 @@
+> **Independent Nimi adaptation** of [clusterzx/paperless-ai](https://github.com/clusterzx/paperless-ai)
+>
+> Nimi maintains this unofficial fork. No upstream endorsement is implied. [Report issues with this version to Nimi](https://github.com/nimiplatform/paperless-ai/issues).
+>
+> Upstream maintainers are welcome to take over the integration. We honor requests to remove it even when the license allows continued use. [Adaptation policy](https://github.com/nimiplatform/nimi/blob/main/OPEN_SOURCE_ADAPTATIONS.md) · [ecosystem@nimi.ai](mailto:ecosystem@nimi.ai)
+
 # 📄 Paperless-AI
 
 [![GitHub commit activity](https://img.shields.io/github/commit-activity/t/clusterzx/paperless-ai)](https://github.com/clusterzx/paperless-ai/commits/main)
@@ -86,6 +92,8 @@ More: [Installation](docs/guide/installation.md) (NVIDIA image, Paperless-ngx AP
 All guides: **[docs/guide](docs/guide/README.md)** – installation, configuration, built-in archive, getting documents in, mobile apps, AI agents (MCP), search, prompt rules, OCR, Ask your archive, calendar, single sign-on, local models, certificates, API and development. Release notes: [GitHub Releases](https://github.com/clusterzx/paperless-ai/releases).
 
 ## 🆘 Support & Community
+
+For the Nimi edition, [report issues to Nimi](https://github.com/nimiplatform/paperless-ai/issues). The following channels are for the original project.
 
 - [Issues](https://github.com/clusterzx/paperless-ai/issues)
 - [Discord](https://discord.gg/AvNekAfK38)
