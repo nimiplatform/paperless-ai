@@ -1,3 +1,7 @@
+# Paperless-AI 4.8.7 for Nimi
+
+- Keep the HTTP dispatcher timeout test compatible with `NODE_USE_ENV_PROXY=1` (`EnvHttpProxyAgent`) and publish dual-platform desktop packages via `@nimiplatform/app-tools@0.18.4`.
+
 # Paperless-AI 4.8.6 for Nimi
 
 - Keep your current document and unfinished question open during a brief Web disconnection.

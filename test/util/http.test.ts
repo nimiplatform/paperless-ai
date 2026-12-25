@@ -52,8 +52,12 @@ describe('request', () => {
   it("lifts Node's 300 second limit for response headers (slow local models)", async () => {
     await request(url());
     const dispatcher = (globalThis as unknown as Record<symbol, Record<symbol, unknown>>)[Symbol.for('undici.globalDispatcher.1')];
-    const options = Object.getOwnPropertySymbols(dispatcher).find((s) => s.description === 'options');
-    expect(dispatcher[options!]).toMatchObject({ headersTimeout: 0, bodyTimeout: 0 });
+    const directOptions = Object.getOwnPropertySymbols(dispatcher).find((s) => s.description === 'options');
+    const target = directOptions
+      ? dispatcher
+      : (dispatcher[Object.getOwnPropertySymbols(dispatcher).find((s) => s.description === 'no proxy agent')!] as Record<symbol, unknown>);
+    const options = Object.getOwnPropertySymbols(target).find((s) => s.description === 'options');
+    expect(target[options!]).toMatchObject({ headersTimeout: 0, bodyTimeout: 0 });
   });
 
   it('does not repeat a request after its own timeout', async () => {
